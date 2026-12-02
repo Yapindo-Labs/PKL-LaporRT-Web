@@ -1,14 +1,14 @@
 import axios from "axios";
+import type { ApiError } from "@/types/api";
 
 export const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1",
+  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api",
   headers: {
     "Content-Type": "application/json",
   },
-  timeout: 10000, // 10 detik, biar nggak gantung kalau server Go mati
+  timeout: 10000,
 });
 
-// Otomatis selipkan JWT token di setiap request kalau user sudah login
 api.interceptors.request.use(
   (config) => {
     if (typeof window !== "undefined") {
@@ -22,15 +22,26 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Tangkap response error secara terpusat (misal token expired / 401)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401 && typeof window !== "undefined") {
       localStorage.removeItem("access_token");
-      // Nanti bisa aktifin redirect ke halaman login:
-      // window.location.href = "/login";
+      localStorage.removeItem("user");
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
     }
     return Promise.reject(error);
   }
 );
+
+export function getErrorMessage(
+  error: unknown,
+  fallback = "Terjadi kesalahan. Silakan coba lagi."
+): string {
+  if (axios.isAxiosError<ApiError>(error)) {
+    return error.response?.data?.error || fallback;
+  }
+  return fallback;
+}
