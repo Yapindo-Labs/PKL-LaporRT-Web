@@ -4,10 +4,12 @@ Dokumen ini mengatur alur kerja Git, standar commit, pembuatan Pull Request (PR)
 
 ## 1. Alur Branching & Rilis
 
+- **Format Penamaan Branch:**
+  Gunakan format `<tipe>/<kode-tiket>-<ringkas>` (contoh: `feat/ui-1-layout-dasar`, `chore/setup-7-rapikan-staging`).
 - **Pengembangan Fitur (`feat/`):**
-  Buat branch baru dari `staging` dengan format `feat/<nama-fitur>` (contoh: `feat/auth-pages`), lalu buka Pull Request (PR) ke branch `staging`.
+  Buat branch baru dari `staging` sesuai format penamaan branch di atas, lalu buka Pull Request (PR) ke branch `staging`.
 - **Perbaikan Bug Production (`hotfix/`):**
-  Buat branch baru dari `main` dengan format `hotfix/<kegiatan>` (contoh: `hotfix/fix-auth-cookie`), buka PR ke `main`, lalu setelah di-merge ke `main`, buka PR dari `main` ke `staging` agar branch `staging` tetap sinkron.
+  Buat branch baru dari `main` (contoh: `hotfix/bug-1-fix-auth-cookie`), buka PR ke `main`, lalu setelah di-merge ke `main`, buka PR dari `main` ke `staging` agar branch `staging` tetap sinkron.
 - **Rilis ke Production:**
   Buka PR dari branch `staging` ke `main` setelah seluruh fitur pada siklus sprint selesai diuji.
 
@@ -35,14 +37,15 @@ test: add form validation tests for complaint submission
 - **Satu PR untuk Satu Task:** Setiap PR hanya mencakup satu kartu task agar perubahan fokus dan mudah direview.
 - **Wajib Menggunakan Template PR:** Deskripsi PR wajib mengikuti format pada `.github/PULL_REQUEST_TEMPLATE.md` yang berisi **Perubahan**, **Cara Mengetes**, dan **Screenshot** (jika ada perubahan tampilan).
 - **Lolos Pengecekan Lokal:** Sebelum membuka PR atau meminta review, pastikan `npm run lint` dan `npm run build` berjalan sukses tanpa error maupun warning.
-- **Reviewer Wajib Pasangan:**
-  - Setiap PR pada repository **Web (`PKL-LaporRT-Web`)** wajib di-review dan di-approve oleh **Habibi (`@AhmadHasanHabibie`)**.
-  - (Sebagai pasangan kerja, PR pada repository API `PKL-LaporRT-API` di-review oleh **Rifqi (`@Rifqi-programer`)**).
+- **Aturan Review & Merge PR:**
+  - Setiap PR wajib mendapatkan approval dari pasangan (**Habibi / `@AhmadHasanHabibie`**) dan mentor (**`@prana10`**) sebelum di-merge.
+  - Pembuat PR tidak boleh melakukan merge terhadap PR-nya sendiri sebelum mendapatkan approval mentor.
+  - (Sebagai pasangan kerja, PR pada repository API `PKL-LaporRT-API` direview oleh pasangan kerja **Rifqi / `@Rifqi-programer`** dan mentor **`@prana10`**).
 
 ## 4. Standar Pengembangan Frontend
 
 - **Stack & Kode:** Menggunakan Next.js App Router, **TypeScript strict** (hindari penggunaan `any`), **Tailwind CSS**, dan komponen **`shadcn/ui`**.
 - **Bahasa Antarmuka:** Seluruh teks UI yang tampil ke pengguna menggunakan Bahasa Indonesia (`lang="id"`).
 - **Integrasi API & Keamanan Token:**
-  - Akses endpoint backend menggunakan prefix `/api/v1` sesuai kontrak `docs/api.md` dengan format response `{ data, meta }` dan `{ error }`.
+  - Akses endpoint backend menggunakan prefix `/api/v1` sesuai kontrak [`docs/api.md` (`PKL-LaporRT-API`)](https://github.com/Yapindo-Labs/PKL-LaporRT-API/blob/docs/api-contract/docs/api.md) dengan format response `{ data, meta }` dan `{ error }`.
   - Token autentikasi wajib disimpan di `httpOnly` cookie melalui Route Handler Next.js, bukan di `localStorage`.
