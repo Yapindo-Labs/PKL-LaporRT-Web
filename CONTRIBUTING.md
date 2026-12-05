@@ -47,5 +47,5 @@ test: add form validation tests for complaint submission
 - **Stack & Kode:** Menggunakan Next.js App Router, **TypeScript strict** (hindari penggunaan `any`), **Tailwind CSS**, dan komponen **`shadcn/ui`**.
 - **Bahasa Antarmuka:** Seluruh teks UI yang tampil ke pengguna menggunakan Bahasa Indonesia (`lang="id"`).
 - **Integrasi API & Keamanan Token:**
-  - Akses endpoint backend menggunakan prefix `/api/v1` sesuai kontrak [`docs/api.md` (`PKL-LaporRT-API`)](https://github.com/Yapindo-Labs/PKL-LaporRT-API/blob/docs/api-contract/docs/api.md) dengan format response `{ data, meta }` dan `{ error }`.
+  - Akses endpoint backend menggunakan prefix `/api/v1` sesuai kontrak [`docs/api.md` (`PKL-LaporRT-API`)](https://github.com/Yapindo-Labs/PKL-LaporRT-API/blob/staging/docs/api.md) dengan format response `{ data, meta }` dan `{ error }`.
   - Token autentikasi wajib disimpan di `httpOnly` cookie melalui Route Handler Next.js, bukan di `localStorage`.
