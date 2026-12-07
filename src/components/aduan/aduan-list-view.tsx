@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageCircle,
+  Pencil,
   Plus,
   Search,
 } from "lucide-react";
@@ -255,6 +256,19 @@ export function AduanListView() {
                       <MessageCircle className="size-3.5" />
                       {item.commentsCount} tanggapan
                     </span>
+
+                    {item.status === "pending" ? (
+                      <Button
+                        nativeButton={false}
+                        render={<Link href={`/aduan/buat?id=${item.id}`} />}
+                        variant="outline"
+                        size="sm"
+                      >
+                        <Pencil className="size-3.5" />
+                        Ubah
+                      </Button>
+                    ) : null}
+
                     <StatusBadge
                       status={item.status}
                       className="min-w-22 justify-center"
@@ -287,6 +301,21 @@ export function AduanListView() {
                 <p className="mt-2 text-xs text-muted-foreground">
                   {item.category} &middot; {item.submittedAtShort}
                 </p>
+
+                {item.status === "pending" ? (
+                  <div className="mt-3 border-t border-border pt-2.5">
+                    <Button
+                      nativeButton={false}
+                      render={<Link href={`/aduan/buat?id=${item.id}`} />}
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                    >
+                      <Pencil className="size-3.5" />
+                      Ubah aduan
+                    </Button>
+                  </div>
+                ) : null}
               </article>
             ))}
           </div>

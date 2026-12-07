@@ -1,28 +1,16 @@
-"use client";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { ComplaintFormView } from "@/components/aduan/complaint-form-view";
 
-import Link from "next/link";
-import { toast } from "sonner";
-import { ErrorState } from "@/components/shared/error-state";
-import { Button } from "@/components/ui/button";
+export const metadata: Metadata = {
+  title: "Buat Aduan - LaporRT",
+  description: "Formulir pengiriman dan perubahan aduan warga RT.",
+};
 
 export default function BuatAduanPage() {
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Buat Aduan
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Tulis masalahnya sejelas mungkin supaya pengurus bisa langsung menindaklanjuti.
-          </p>
-        </div>
-        <Button nativeButton={false} render={<Link href="/aduan" />} variant="outline" size="sm">
-          Kembali ke Aduan Saya
-        </Button>
-      </div>
-
-      <ErrorState onRetry={() => toast("Memuat ulang halaman buat aduan...")} />
-    </div>
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-muted/40" />}>
+      <ComplaintFormView />
+    </Suspense>
   );
 }
