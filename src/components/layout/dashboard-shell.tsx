@@ -78,7 +78,7 @@ export function DashboardShell({
                         </BreadcrumbLink>
                       )}
                     </BreadcrumbItem>
-                    {!isLast ? <BreadcrumbSeparator /> : null}
+                    {!isLast ? <BreadcrumbSeparator>/</BreadcrumbSeparator> : null}
                   </Fragment>
                 );
               })}
