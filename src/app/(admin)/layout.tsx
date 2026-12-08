@@ -7,6 +7,12 @@ import {
 } from "@/components/layout/dashboard-shell";
 
 function getAdminBreadcrumbs(pathname: string): BreadcrumbTrail[] {
+  if (pathname.startsWith("/admin/aduan/")) {
+    return [
+      { label: "Semua Aduan", href: "/admin/aduan" },
+      { label: "Detail aduan" },
+    ];
+  }
   if (pathname === "/admin/statistik") {
     return [{ label: "Statistik" }];
   }
