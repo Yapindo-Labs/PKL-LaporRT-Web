@@ -148,7 +148,9 @@ function DashboardSidebar({
             <SidebarMenu>
               {mainMenus.map((item) => {
                 const Icon = item.icon;
-                const active = currentHref === item.href;
+                const active =
+                  currentHref === item.href ||
+                  (isAdmin && currentHref.startsWith(`${item.href}/`));
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
