@@ -10,6 +10,9 @@ function getWargaBreadcrumbs(pathname: string): BreadcrumbTrail[] {
   if (pathname === "/aduan/buat") {
     return [{ label: "Aduan Saya", href: "/aduan" }, { label: "Buat aduan" }];
   }
+  if (pathname.startsWith("/aduan/")) {
+    return [{ label: "Aduan Saya", href: "/aduan" }, { label: "Detail aduan" }];
+  }
   if (pathname === "/profil") {
     return [{ label: "Profil" }];
   }

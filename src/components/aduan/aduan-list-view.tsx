@@ -244,7 +244,12 @@ export function AduanListView() {
                 >
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-sm font-semibold text-foreground">
-                      {item.title}
+                      <Link
+                        href={`/aduan/${item.id}`}
+                        className="hover:underline"
+                      >
+                        {item.title}
+                      </Link>
                     </h2>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {item.category} &middot; dikirim {item.submittedAtFull}
@@ -294,7 +299,12 @@ export function AduanListView() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="text-sm leading-snug font-semibold text-foreground">
-                    {item.title}
+                    <Link
+                      href={`/aduan/${item.id}`}
+                      className="hover:underline"
+                    >
+                      {item.title}
+                    </Link>
                   </h2>
                   <StatusBadge status={item.status} className="shrink-0" />
                 </div>
