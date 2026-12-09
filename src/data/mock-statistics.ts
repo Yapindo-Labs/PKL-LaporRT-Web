@@ -69,3 +69,4 @@ export const MOCK_ADMIN_STATISTICS: AdminStatisticsData = {
     { dateLabel: "3 Des", count: 2 },
   ],
 };
+

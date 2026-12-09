@@ -170,14 +170,24 @@ export function AdminStatistikView() {
             </div>
 
             <div className="mt-2.5 grid grid-cols-7 gap-1.5 sm:gap-4">
-              {last7Days.map((item) => (
-                <span
-                  key={item.dateLabel}
-                  className="text-center text-[11px] whitespace-nowrap text-muted-foreground sm:text-xs"
-                >
-                  {item.dateLabel}
-                </span>
-              ))}
+              {last7Days.map((item) => {
+                const [day, month] = item.dateLabel.split(" ");
+
+                return (
+                  <span
+                    key={item.dateLabel}
+                    className="flex flex-col items-center text-center text-[11px] leading-tight text-muted-foreground sm:block sm:text-xs sm:leading-normal sm:whitespace-nowrap"
+                  >
+                    <span>{day}</span>
+                    {month ? (
+                      <>
+                        <span className="hidden sm:inline"> </span>
+                        <span>{month}</span>
+                      </>
+                    ) : null}
+                  </span>
+                );
+              })}
             </div>
           </div>
 
