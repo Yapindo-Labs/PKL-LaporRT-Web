@@ -165,7 +165,7 @@ export function AduanListView() {
           >
             <SelectTrigger
               aria-label="Filter status aduan"
-              className="w-full bg-card sm:w-44"
+              className="w-full bg-card px-2.5 text-xs sm:w-44 sm:px-3 sm:text-sm"
             >
               <SelectValue />
             </SelectTrigger>
@@ -184,7 +184,7 @@ export function AduanListView() {
           >
             <SelectTrigger
               aria-label="Filter kategori aduan"
-              className="w-full bg-card sm:w-48"
+              className="w-full bg-card px-2.5 text-xs sm:w-48 sm:px-3 sm:text-sm"
             >
               <SelectValue />
             </SelectTrigger>
@@ -311,21 +311,6 @@ export function AduanListView() {
                 <p className="mt-2 text-xs text-muted-foreground">
                   {item.category} &middot; {item.submittedAtShort}
                 </p>
-
-                {item.status === "pending" ? (
-                  <div className="mt-3 border-t border-border pt-2.5">
-                    <Button
-                      nativeButton={false}
-                      render={<Link href={`/aduan/buat?id=${item.id}`} />}
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                    >
-                      <Pencil className="size-3.5" />
-                      Ubah aduan
-                    </Button>
-                  </div>
-                ) : null}
               </article>
             ))}
           </div>
@@ -403,20 +388,20 @@ export function AduanListView() {
           </div>
 
           {/* Pagination Mobile */}
-          <div className="flex items-center justify-between gap-2 pt-1 sm:hidden">
+          <div className="flex items-center justify-between gap-1.5 pt-1 sm:hidden">
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={safeCurrentPage <= 1}
-              className="bg-card"
+              className="h-8 bg-card px-2.5 text-xs"
               onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-3.5" />
               Sebelumnya
             </Button>
 
-            <span className="text-xs text-muted-foreground">
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
               Hal {safeCurrentPage} dari {totalPages}
             </span>
 
@@ -425,13 +410,13 @@ export function AduanListView() {
               variant="outline"
               size="sm"
               disabled={safeCurrentPage >= totalPages}
-              className="bg-card"
+              className="h-8 bg-card px-2.5 text-xs"
               onClick={() =>
                 setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))
               }
             >
               Berikutnya
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-3.5" />
             </Button>
           </div>
         </>

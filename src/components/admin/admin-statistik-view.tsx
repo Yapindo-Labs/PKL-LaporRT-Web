@@ -66,7 +66,7 @@ export function AdminStatistikView() {
           </div>
 
           {/* Legenda & Angka Besar per Status */}
-          <div className="mt-4 flex flex-wrap items-start gap-8 sm:gap-11">
+          <div className="mt-4 flex flex-wrap items-start gap-5 sm:gap-11">
             {byStatus.map((item) => (
               <div key={item.status} className="min-w-16">
                 <div className="flex items-center gap-1.5">

@@ -92,7 +92,7 @@ export function RegisterForm() {
 
   return (
     <Card className="w-full gap-0 rounded-xl border border-neutral-200/90 bg-white py-0 shadow-none">
-      <CardHeader className="space-y-1 px-6 pt-6 pb-0 sm:px-7 sm:pt-7">
+      <CardHeader className="space-y-1 px-5 pt-6 pb-0 sm:px-7 sm:pt-7">
         <CardTitle className="text-2xl font-bold tracking-tight text-neutral-950">
           Daftar akun warga
         </CardTitle>
@@ -101,7 +101,7 @@ export function RegisterForm() {
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="px-6 pt-5 pb-6 sm:px-7 sm:pb-7">
+      <CardContent className="px-5 pt-5 pb-6 sm:px-7 sm:pb-7">
         {globalError && (
           <Alert
             variant="destructive"
