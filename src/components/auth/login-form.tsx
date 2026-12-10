@@ -163,7 +163,7 @@ export function LoginForm() {
       </form>
 
       <div className="space-y-3 pt-1 text-center">
-        <p className="text-sm text-neutral-500">
+        <p className="text-xs text-neutral-500 sm:text-sm">
           Belum punya akun?{" "}
           <Link
             href="/register"

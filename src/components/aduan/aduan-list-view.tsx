@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import {
   Pagination,
   PaginationContent,
+  PaginationEllipsis,
   PaginationItem,
   PaginationLink,
   PaginationNext,
@@ -38,6 +39,7 @@ import {
 } from "@/data/mock-complaints";
 
 type StatusFilter = "all" | ComplaintStatus;
+type PaginationToken = number | "ellipsis-left" | "ellipsis-right";
 
 const ITEMS_PER_PAGE = 5;
 
@@ -52,6 +54,34 @@ const CATEGORY_ITEMS: Record<string, string> = {
   all: "Semua kategori",
   ...Object.fromEntries(COMPLAINT_CATEGORIES.map((cat) => [cat, cat])),
 };
+
+function getPaginationItems(
+  currentPage: number,
+  totalPages: number
+): PaginationToken[] {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  const items: PaginationToken[] = [1];
+  const leftSibling = Math.max(2, currentPage - 1);
+  const rightSibling = Math.min(totalPages - 1, currentPage + 1);
+
+  if (leftSibling > 2) {
+    items.push("ellipsis-left");
+  }
+
+  for (let page = leftSibling; page <= rightSibling; page++) {
+    items.push(page);
+  }
+
+  if (rightSibling < totalPages - 1) {
+    items.push("ellipsis-right");
+  }
+
+  items.push(totalPages);
+  return items;
+}
 
 export function AduanListView() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -87,6 +117,11 @@ export function AduanListView() {
     const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
     return filteredComplaints.slice(startIndex, startIndex + ITEMS_PER_PAGE);
   }, [filteredComplaints, safeCurrentPage]);
+
+  const paginationItems = useMemo(
+    () => getPaginationItems(safeCurrentPage, totalPages),
+    [safeCurrentPage, totalPages]
+  );
 
   const startItem =
     totalItems === 0 ? 0 : (safeCurrentPage - 1) * ITEMS_PER_PAGE + 1;
@@ -165,7 +200,7 @@ export function AduanListView() {
           >
             <SelectTrigger
               aria-label="Filter status aduan"
-              className="w-full bg-card sm:w-44"
+              className="w-full bg-card px-2.5 text-xs sm:w-44 sm:px-3 sm:text-sm"
             >
               <SelectValue />
             </SelectTrigger>
@@ -184,7 +219,7 @@ export function AduanListView() {
           >
             <SelectTrigger
               aria-label="Filter kategori aduan"
-              className="w-full bg-card sm:w-48"
+              className="w-full bg-card px-2.5 text-xs sm:w-48 sm:px-3 sm:text-sm"
             >
               <SelectValue />
             </SelectTrigger>
@@ -311,27 +346,12 @@ export function AduanListView() {
                 <p className="mt-2 text-xs text-muted-foreground">
                   {item.category} &middot; {item.submittedAtShort}
                 </p>
-
-                {item.status === "pending" ? (
-                  <div className="mt-3 border-t border-border pt-2.5">
-                    <Button
-                      nativeButton={false}
-                      render={<Link href={`/aduan/buat?id=${item.id}`} />}
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                    >
-                      <Pencil className="size-3.5" />
-                      Ubah aduan
-                    </Button>
-                  </div>
-                ) : null}
               </article>
             ))}
           </div>
 
           {/* Pagination Desktop */}
-          <div className="hidden items-center justify-between pt-1 sm:flex">
+          <div className="hidden flex-wrap items-center justify-between gap-2 pt-1 sm:flex">
             <p className="text-xs text-muted-foreground">
               Menampilkan {startItem}&ndash;{endItem} dari {totalItems} aduan
             </p>
@@ -345,8 +365,8 @@ export function AduanListView() {
                     aria-disabled={safeCurrentPage <= 1}
                     className={
                       safeCurrentPage <= 1
-                        ? "pointer-events-none border border-border bg-card opacity-50"
-                        : "border border-border bg-card"
+                        ? "pointer-events-none size-8 border border-border bg-card opacity-50"
+                        : "size-8 border border-border bg-card"
                     }
                     onClick={(e) => {
                       e.preventDefault();
@@ -357,24 +377,33 @@ export function AduanListView() {
                   />
                 </PaginationItem>
 
-                {Array.from({ length: totalPages }, (_, index) => {
-                  const page = index + 1;
-                  const isActive = page === safeCurrentPage;
+                {paginationItems.map((item) => {
+                  if (item === "ellipsis-left" || item === "ellipsis-right") {
+                    return (
+                      <PaginationItem key={item}>
+                        <PaginationEllipsis className="size-8" />
+                      </PaginationItem>
+                    );
+                  }
+
+                  const isActive = item === safeCurrentPage;
 
                   return (
-                    <PaginationItem key={page}>
+                    <PaginationItem key={item}>
                       <PaginationLink
-                        href={`#page-${page}`}
+                        href={`#page-${item}`}
                         isActive={isActive}
                         className={
-                          isActive ? undefined : "border border-border bg-card"
+                          isActive
+                            ? "size-8"
+                            : "size-8 border border-border bg-card"
                         }
                         onClick={(e) => {
                           e.preventDefault();
-                          setCurrentPage(page);
+                          setCurrentPage(item);
                         }}
                       >
-                        {page}
+                        {item}
                       </PaginationLink>
                     </PaginationItem>
                   );
@@ -387,8 +416,8 @@ export function AduanListView() {
                     aria-disabled={safeCurrentPage >= totalPages}
                     className={
                       safeCurrentPage >= totalPages
-                        ? "pointer-events-none border border-border bg-card opacity-50"
-                        : "border border-border bg-card"
+                        ? "pointer-events-none size-8 border border-border bg-card opacity-50"
+                        : "size-8 border border-border bg-card"
                     }
                     onClick={(e) => {
                       e.preventDefault();
@@ -403,20 +432,20 @@ export function AduanListView() {
           </div>
 
           {/* Pagination Mobile */}
-          <div className="flex items-center justify-between gap-2 pt-1 sm:hidden">
+          <div className="flex items-center justify-between gap-1.5 pt-1 sm:hidden">
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={safeCurrentPage <= 1}
-              className="bg-card"
+              className="h-8 bg-card px-2.5 text-xs"
               onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-3.5" />
               Sebelumnya
             </Button>
 
-            <span className="text-xs text-muted-foreground">
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
               Hal {safeCurrentPage} dari {totalPages}
             </span>
 
@@ -425,13 +454,13 @@ export function AduanListView() {
               variant="outline"
               size="sm"
               disabled={safeCurrentPage >= totalPages}
-              className="bg-card"
+              className="h-8 bg-card px-2.5 text-xs"
               onClick={() =>
                 setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))
               }
             >
               Berikutnya
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-3.5" />
             </Button>
           </div>
         </>

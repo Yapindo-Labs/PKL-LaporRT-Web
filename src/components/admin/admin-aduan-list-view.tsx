@@ -203,7 +203,7 @@ export function AdminAduanListView() {
         </Select>
       </div>
 
-      {/* Konten Tabel / Kartu Mobile / Empty State */}
+      {/* Konten Tabel / Empty State */}
       {totalItems === 0 ? (
         <EmptyState
           title="Aduan tidak ditemukan"
@@ -223,27 +223,27 @@ export function AdminAduanListView() {
         />
       ) : (
         <>
-          {/* Tampilan Desktop: Tabel Semua Aduan */}
-          <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
+          {/* Tabel Semua Aduan (bisa digeser horizontal pada tampilan HP) */}
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border bg-muted/35 hover:bg-muted/35">
-                  <TableHead className="h-10 w-[39%] min-w-68 px-4 text-xs font-medium text-muted-foreground">
+                  <TableHead className="h-10 w-[39%] min-w-56 px-4 text-xs font-medium text-muted-foreground sm:min-w-68">
                     Judul
                   </TableHead>
                   <TableHead className="h-10 w-[16%] min-w-32 px-3 text-xs font-medium text-muted-foreground">
                     Pelapor
                   </TableHead>
-                  <TableHead className="h-10 w-[14%] min-w-28 px-3 text-xs font-medium text-muted-foreground">
+                  <TableHead className="h-10 w-[14%] min-w-32 px-3 text-xs font-medium text-muted-foreground">
                     Kategori
                   </TableHead>
-                  <TableHead className="h-10 w-[12%] min-w-24 px-3 text-xs font-medium text-muted-foreground">
+                  <TableHead className="h-10 w-[12%] min-w-26 px-3 text-xs font-medium text-muted-foreground">
                     Status
                   </TableHead>
                   <TableHead className="h-10 w-[12%] min-w-26 px-3 text-xs font-medium text-muted-foreground">
                     Dikirim
                   </TableHead>
-                  <TableHead className="h-10 w-[7%] min-w-18 px-4 text-right text-xs font-medium text-muted-foreground">
+                  <TableHead className="h-10 w-[7%] min-w-20 px-4 text-right text-xs font-medium text-muted-foreground">
                     <span className="sr-only">Aksi</span>
                   </TableHead>
                 </TableRow>
@@ -294,48 +294,6 @@ export function AdminAduanListView() {
                 ))}
               </TableBody>
             </Table>
-          </div>
-
-          {/* Tampilan Mobile: Kartu per Aduan */}
-          <div className="space-y-3 md:hidden">
-            {paginatedComplaints.map((item) => (
-              <article
-                key={item.id}
-                className="rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-sm leading-snug font-semibold text-foreground">
-                    <Link
-                      href={`/admin/aduan/${item.id}`}
-                      className="hover:underline"
-                    >
-                      {item.title}
-                    </Link>
-                  </h2>
-                  <StatusBadge status={item.status} className="shrink-0" />
-                </div>
-
-                <p className="mt-2 text-xs font-medium text-foreground">
-                  {item.reporterName}{" "}
-                  <span className="font-normal text-muted-foreground">
-                    &middot; Rumah {item.reporterHouseNumber}
-                  </span>
-                </p>
-
-                <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5 text-xs">
-                  <span className="text-muted-foreground">
-                    {item.category} &middot; {item.submittedAtTable}
-                  </span>
-                  <Link
-                    href={`/admin/aduan/${item.id}`}
-                    className="inline-flex items-center gap-0.5 font-semibold text-foreground hover:underline"
-                  >
-                    Buka
-                    <ChevronRight className="size-3.5 stroke-[2.25]" />
-                  </Link>
-                </div>
-              </article>
-            ))}
           </div>
 
           {/* Pagination Desktop */}
@@ -424,20 +382,20 @@ export function AdminAduanListView() {
           </div>
 
           {/* Pagination Mobile */}
-          <div className="flex items-center justify-between gap-2 pt-1 md:hidden">
+          <div className="flex items-center justify-between gap-1.5 pt-1 md:hidden">
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={safeCurrentPage <= 1}
-              className="h-8 bg-card text-xs"
+              className="h-8 bg-card px-2.5 text-xs"
               onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
             >
               <ChevronLeft className="size-3.5" />
               Sebelumnya
             </Button>
 
-            <span className="text-xs text-muted-foreground">
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
               Hal {safeCurrentPage} dari {totalPages}
             </span>
 
@@ -446,7 +404,7 @@ export function AdminAduanListView() {
               variant="outline"
               size="sm"
               disabled={safeCurrentPage >= totalPages}
-              className="h-8 bg-card text-xs"
+              className="h-8 bg-card px-2.5 text-xs"
               onClick={() =>
                 setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))
               }
