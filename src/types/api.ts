@@ -1,6 +1,4 @@
-import type { ComplaintStatus } from "@/components/shared/status-badge";
-
-export type { ComplaintStatus };
+export type ComplaintStatus = "pending" | "in_progress" | "done";
 
 export type UserRole = "resident" | "admin";
 

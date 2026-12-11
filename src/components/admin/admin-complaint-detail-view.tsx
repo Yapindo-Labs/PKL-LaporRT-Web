@@ -5,10 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
-import {
-  StatusBadge,
-  type ComplaintStatus,
-} from "@/components/shared/status-badge";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +15,7 @@ import {
   type ComplaintStatusHistory,
 } from "@/data/mock-complaints";
 import { cn } from "@/lib/utils";
+import type { ComplaintStatus } from "@/types/api";
 
 interface AdminComplaintDetailViewProps {
   complaintId: string;

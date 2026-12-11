@@ -12,10 +12,7 @@ import {
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingState } from "@/components/shared/loading-state";
-import {
-  StatusBadge,
-  type ComplaintStatus,
-} from "@/components/shared/status-badge";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,7 +52,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError } from "@/services/api-client";
 import { fetchComplaints } from "@/services/complaint-service";
-import type { Complaint, PaginationMeta } from "@/types/api";
+import type { Complaint, ComplaintStatus, PaginationMeta } from "@/types/api";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "Semua status" },
@@ -139,6 +136,7 @@ export default function HomePage() {
     fetchComplaints(
       { page: 1, per_page: 2 },
       {
+        forceMock: true,
         simulateError: scenario === "error",
         simulateEmpty: scenario === "empty",
       }
@@ -154,7 +152,7 @@ export default function HomePage() {
         setMockComplaints([]);
         setMockMeta(null);
         if (err instanceof ApiClientError) {
-          setMockError(`${err.message} (HTTP ${err.status})`);
+          setMockError(err.message);
         } else {
           setMockError("Terjadi kesalahan pada server");
         }

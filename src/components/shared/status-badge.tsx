@@ -1,6 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-
-export type ComplaintStatus = "pending" | "in_progress" | "done";
+import type { ComplaintStatus } from "@/types/api";
 
 interface StatusBadgeProps {
   status: ComplaintStatus;

@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { ApiClientError, internalApiRequest } from "@/services/api-client";
+import type { ApiSuccessResponse, User } from "@/types/api";
 
 interface RegisterFormValues {
   fullName: string;
@@ -31,6 +35,7 @@ interface RegisterFieldErrors {
 }
 
 export function RegisterForm() {
+  const router = useRouter();
   const [values, setValues] = useState<RegisterFormValues>({
     fullName: "",
     houseNumber: "",
@@ -39,6 +44,7 @@ export function RegisterForm() {
   });
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function validate(data: RegisterFormValues): RegisterFieldErrors {
     const errors: RegisterFieldErrors = {};
@@ -59,6 +65,8 @@ export function RegisterForm() {
 
     if (data.password.length < 6) {
       errors.password = "Password minimal 6 karakter";
+    } else if (new TextEncoder().encode(data.password).length > 72) {
+      errors.password = "Password maksimal 72 byte";
     }
 
     return errors;
@@ -76,8 +84,10 @@ export function RegisterForm() {
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
+
     setGlobalError(null);
 
     const errors = validate(values);
@@ -87,7 +97,37 @@ export function RegisterForm() {
     }
 
     setFieldErrors({});
-    setGlobalError("Username sudah digunakan, silakan pilih username lain");
+    setIsSubmitting(true);
+
+    try {
+      const response = await internalApiRequest<
+        ApiSuccessResponse<{ user: User; autoLoggedIn: boolean }>
+      >("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: values.fullName.trim(),
+          house_number: values.houseNumber.trim(),
+          username: values.username.trim(),
+          password: values.password,
+        },
+      });
+
+      toast.success("Akun warga berhasil dibuat");
+
+      if (response.data.autoLoggedIn) {
+        router.push("/aduan");
+      } else {
+        router.push("/login");
+      }
+      router.refresh();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setGlobalError(err.message);
+      } else {
+        setGlobalError("Terjadi kesalahan pada server");
+      }
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -127,6 +167,7 @@ export function RegisterForm() {
               type="text"
               autoComplete="name"
               placeholder="Sri Wahyuni"
+              disabled={isSubmitting}
               value={values.fullName}
               onChange={(e) => handleChange("fullName", e.target.value)}
               aria-invalid={Boolean(fieldErrors.fullName)}
@@ -158,6 +199,7 @@ export function RegisterForm() {
               name="houseNumber"
               type="text"
               placeholder="B-07"
+              disabled={isSubmitting}
               value={values.houseNumber}
               onChange={(e) => handleChange("houseNumber", e.target.value)}
               aria-invalid={Boolean(fieldErrors.houseNumber)}
@@ -196,6 +238,7 @@ export function RegisterForm() {
               type="text"
               autoComplete="username"
               placeholder="sri.wahyuni"
+              disabled={isSubmitting}
               value={values.username}
               onChange={(e) => handleChange("username", e.target.value)}
               aria-invalid={Boolean(fieldErrors.username)}
@@ -228,6 +271,7 @@ export function RegisterForm() {
               type="password"
               autoComplete="new-password"
               placeholder="•••••••••"
+              disabled={isSubmitting}
               value={values.password}
               onChange={(e) => handleChange("password", e.target.value)}
               aria-invalid={Boolean(fieldErrors.password)}
@@ -253,9 +297,10 @@ export function RegisterForm() {
 
           <Button
             type="submit"
+            disabled={isSubmitting}
             className="mt-1 h-10 w-full rounded-lg bg-[#181818] text-sm font-medium text-white hover:bg-neutral-800"
           >
-            Daftar
+            {isSubmitting ? "Mendaftarkan..." : "Daftar"}
           </Button>
         </form>
 
