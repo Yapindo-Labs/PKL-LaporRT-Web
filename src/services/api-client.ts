@@ -54,6 +54,9 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Request langsung ke Backend Go (menggunakan header Authorization: Bearer).
+ */
 export async function apiRequest<TResponse>(
   endpoint: string,
   options: ApiRequestOptions = {}
@@ -75,6 +78,55 @@ export async function apiRequest<TResponse>(
   let response: Response;
   try {
     response = await fetch(url, {
+      ...fetchOptions,
+      headers: requestHeaders,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
+    );
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message = extractErrorMessage(
+      payload,
+      "Terjadi kesalahan pada server"
+    );
+    throw new ApiClientError(response.status, message);
+  }
+
+  return payload as TResponse;
+}
+
+/**
+ * Request dari browser ke Next.js Route Handler (/api/...) menggunakan cookie httpOnly.
+ */
+export async function internalApiRequest<TResponse>(
+  path: string,
+  options: Omit<ApiRequestOptions, "token" | "query"> = {}
+): Promise<TResponse> {
+  const { body, headers, ...fetchOptions } = options;
+
+  const requestHeaders = new Headers(headers);
+  if (!requestHeaders.has("Accept")) {
+    requestHeaders.set("Accept", "application/json");
+  }
+  if (body !== undefined && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
       ...fetchOptions,
       headers: requestHeaders,
       credentials: "include",

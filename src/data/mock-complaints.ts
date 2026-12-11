@@ -1,4 +1,4 @@
-﻿import type { ComplaintStatus } from "@/components/shared/status-badge";
+import type { ComplaintStatus } from "@/types/api";
 
 export type ComplaintActorRole = "resident" | "admin";
 

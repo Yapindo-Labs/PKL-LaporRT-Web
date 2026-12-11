@@ -15,9 +15,10 @@ import type {
   ComplaintListParams,
 } from "@/types/api";
 
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 export interface MockSimulationOptions {
+  forceMock?: boolean;
   simulateError?: boolean;
   simulateEmpty?: boolean;
   delayMs?: number;
@@ -31,7 +32,9 @@ export async function fetchComplaints(
   params: ComplaintListParams = {},
   mockOptions: MockSimulationOptions = {}
 ): Promise<ApiPaginatedResponse<Complaint>> {
-  if (!USE_MOCK) {
+  const shouldUseMock = USE_MOCK || Boolean(mockOptions.forceMock);
+
+  if (!shouldUseMock) {
     return apiRequest<ApiPaginatedResponse<Complaint>>("/complaints", {
       method: "GET",
       query: {
@@ -97,7 +100,9 @@ export async function fetchComplaintDetail(
   id: number,
   mockOptions: MockSimulationOptions = {}
 ): Promise<ApiSuccessResponse<ComplaintDetail>> {
-  if (!USE_MOCK) {
+  const shouldUseMock = USE_MOCK || Boolean(mockOptions.forceMock);
+
+  if (!shouldUseMock) {
     return apiRequest<ApiSuccessResponse<ComplaintDetail>>(`/complaints/${id}`, {
       method: "GET",
     });

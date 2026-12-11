@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart2,
   ChevronsUpDown,
@@ -30,6 +30,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { internalApiRequest } from "@/services/api-client";
 
 export type SidebarRole = "warga" | "admin";
 
@@ -70,6 +71,7 @@ function DashboardSidebar({
   onNavigateOverride,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebar();
 
   const isAdmin = role === "admin";
@@ -91,6 +93,7 @@ function DashboardSidebar({
 
   const currentHref = activeHrefOverride ?? pathname;
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleItemClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -109,6 +112,28 @@ function DashboardSidebar({
     setSwitcherOpen(false);
     if (isMobile) {
       setOpenMobile(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+
+    try {
+      await internalApiRequest("/api/auth/logout", {
+        method: "POST",
+      });
+
+      if (isMobile) {
+        setOpenMobile(false);
+      }
+
+      toast.success("Berhasil keluar");
+      router.push("/login");
+      router.refresh();
+    } catch {
+      toast.error("Gagal keluar dari sesi. Silakan coba lagi.");
+      setIsLoggingOut(false);
     }
   };
 
@@ -214,15 +239,12 @@ function DashboardSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               type="button"
-              onClick={() =>
-                toast("Sesi berakhir (simulasi tombol Keluar)", {
-                  description: `Akun ${userProfile.name} keluar dari sistem.`,
-                })
-              }
+              disabled={isLoggingOut}
+              onClick={handleLogout}
               className="text-muted-foreground hover:text-foreground"
             >
               <LogOut className="size-4" />
-              <span>Keluar</span>
+              <span>{isLoggingOut ? "Keluar..." : "Keluar"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -244,7 +266,7 @@ function DashboardSidebar({
               Mode Admin
             </Link>
             <Link
-              href="/"
+              href="/preview"
               onClick={handleSwitcherLinkClick}
               className="block rounded-md px-2.5 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
             >

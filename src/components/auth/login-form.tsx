@@ -2,12 +2,16 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { ApiClientError, internalApiRequest } from "@/services/api-client";
+import type { ApiSuccessResponse, User } from "@/types/api";
 
 interface LoginFormValues {
   username: string;
@@ -20,12 +24,14 @@ interface LoginFieldErrors {
 }
 
 export function LoginForm() {
+  const router = useRouter();
   const [values, setValues] = useState<LoginFormValues>({
     username: "",
     password: "",
   });
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   function validate(data: LoginFormValues): LoginFieldErrors {
     const errors: LoginFieldErrors = {};
@@ -53,8 +59,10 @@ export function LoginForm() {
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
+
     setGlobalError(null);
 
     const errors = validate(values);
@@ -64,7 +72,34 @@ export function LoginForm() {
     }
 
     setFieldErrors({});
-    setGlobalError("Username atau password salah");
+    setIsSubmitting(true);
+
+    try {
+      const response = await internalApiRequest<
+        ApiSuccessResponse<{ user: User }>
+      >("/api/auth/login", {
+        method: "POST",
+        body: {
+          username: values.username.trim(),
+          password: values.password,
+        },
+      });
+
+      const loggedInUser = response.data.user;
+      toast.success(`Selamat datang, ${loggedInUser.name}`);
+
+      const destination =
+        loggedInUser.role === "admin" ? "/admin/aduan" : "/aduan";
+      router.push(destination);
+      router.refresh();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setGlobalError(err.message);
+      } else {
+        setGlobalError("Terjadi kesalahan pada server");
+      }
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -103,6 +138,7 @@ export function LoginForm() {
             type="text"
             autoComplete="username"
             placeholder="sri.wahyuni"
+            disabled={isSubmitting}
             value={values.username}
             onChange={(e) => handleChange("username", e.target.value)}
             aria-invalid={Boolean(fieldErrors.username)}
@@ -135,6 +171,7 @@ export function LoginForm() {
             type="password"
             autoComplete="current-password"
             placeholder="•••••••••"
+            disabled={isSubmitting}
             value={values.password}
             onChange={(e) => handleChange("password", e.target.value)}
             aria-invalid={Boolean(fieldErrors.password)}
@@ -156,9 +193,10 @@ export function LoginForm() {
 
         <Button
           type="submit"
+          disabled={isSubmitting}
           className="mt-1 h-10 w-full rounded-lg bg-[#181818] text-sm font-medium text-white hover:bg-neutral-800"
         >
-          Masuk
+          {isSubmitting ? "Memproses..." : "Masuk"}
         </Button>
       </form>
 

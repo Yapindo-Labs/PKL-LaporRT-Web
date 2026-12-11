@@ -6,8 +6,8 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import {
   StatusBadge,
-  type ComplaintStatus,
 } from "@/components/shared/status-badge";
+import type { ComplaintStatus } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
