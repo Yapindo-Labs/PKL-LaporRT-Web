@@ -1,0 +1,106 @@
+import type { ApiErrorResponse } from "@/types/api";
+
+const DEFAULT_API_URL = "http://localhost:8080/api/v1";
+
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL;
+
+export type QueryParams = Record<
+  string,
+  string | number | boolean | undefined | null
+>;
+
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+  query?: QueryParams;
+  token?: string;
+  body?: unknown;
+}
+
+export class ApiClientError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+  }
+}
+
+function buildApiUrl(endpoint: string, query?: QueryParams): string {
+  const cleanBase = API_BASE_URL.replace(/\/+$/, "");
+  const cleanEndpoint = endpoint.replace(/^\/+/, "");
+  const url = new URL(`${cleanBase}/${cleanEndpoint}`);
+
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== "") {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
+
+  return url.toString();
+}
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (
+    typeof payload === "object" &&
+    payload !== null &&
+    "error" in payload &&
+    typeof (payload as ApiErrorResponse).error === "string"
+  ) {
+    return (payload as ApiErrorResponse).error;
+  }
+  return fallback;
+}
+
+export async function apiRequest<TResponse>(
+  endpoint: string,
+  options: ApiRequestOptions = {}
+): Promise<TResponse> {
+  const { query, token, body, headers, ...fetchOptions } = options;
+  const url = buildApiUrl(endpoint, query);
+
+  const requestHeaders = new Headers(headers);
+  if (!requestHeaders.has("Accept")) {
+    requestHeaders.set("Accept", "application/json");
+  }
+  if (body !== undefined && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+  if (token) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...fetchOptions,
+      headers: requestHeaders,
+      credentials: "include",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
+    );
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message = extractErrorMessage(
+      payload,
+      "Terjadi kesalahan pada server"
+    );
+    throw new ApiClientError(response.status, message);
+  }
+
+  return payload as TResponse;
+}

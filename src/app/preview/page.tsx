@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Check, ChevronRight, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -53,6 +53,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { ApiClientError } from "@/services/api-client";
+import { fetchComplaints } from "@/services/complaint-service";
+import type { Complaint, PaginationMeta } from "@/types/api";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "Semua status" },
@@ -108,11 +111,63 @@ const SAMPLE_ROWS: ComplaintRow[] = [
   },
 ];
 
+type MockDemoScenario = "success" | "empty" | "error";
+
 export default function HomePage() {
   const [role, setRole] = useState<SidebarRole>("warga");
   const [activeHref, setActiveHref] = useState("/aduan");
   const [statusFilter, setStatusFilter] = useState("all");
   const [formCategory, setFormCategory] = useState("Penerangan Jalan");
+
+  const [scenario, setScenario] = useState<MockDemoScenario>("success");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [mockComplaints, setMockComplaints] = useState<Complaint[]>([]);
+  const [mockMeta, setMockMeta] = useState<PaginationMeta | null>(null);
+  const [mockError, setMockError] = useState<string | null>(null);
+  const [isMockLoading, setIsMockLoading] = useState<boolean>(true);
+
+  const triggerScenario = (nextScenario: MockDemoScenario) => {
+    setScenario(nextScenario);
+    setIsMockLoading(true);
+    setMockError(null);
+    setRefreshKey((prev) => prev + 1);
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    fetchComplaints(
+      { page: 1, per_page: 2 },
+      {
+        simulateError: scenario === "error",
+        simulateEmpty: scenario === "empty",
+      }
+    )
+      .then((response) => {
+        if (isCancelled) return;
+        setMockComplaints(response.data);
+        setMockMeta(response.meta);
+        setMockError(null);
+      })
+      .catch((err: unknown) => {
+        if (isCancelled) return;
+        setMockComplaints([]);
+        setMockMeta(null);
+        if (err instanceof ApiClientError) {
+          setMockError(`${err.message} (HTTP ${err.status})`);
+        } else {
+          setMockError("Terjadi kesalahan pada server");
+        }
+      })
+      .finally(() => {
+        if (isCancelled) return;
+        setIsMockLoading(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [scenario, refreshKey]);
 
   const handleRoleSwitch = (nextRole: SidebarRole) => {
     setRole(nextRole);
@@ -174,6 +229,116 @@ export default function HomePage() {
             </Button>
           </div>
         </div>
+
+        {/* Contoh Integrasi API Client & Mock Data (FE-1) */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <CardTitle>Contoh Integrasi API Client & Mock Data</CardTitle>
+                <CardDescription>
+                  Menguji pembacaan respons{" "}
+                  <code className="text-xs">{"{ data, meta }"}</code> dan{" "}
+                  <code className="text-xs">{"{ error }"}</code> sesuai kontrak{" "}
+                  <code className="text-xs">docs/api.md</code>.
+                </CardDescription>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={scenario === "success" ? "default" : "outline"}
+                  onClick={() => triggerScenario("success")}
+                >
+                  Data Mock ({"{ data, meta }"})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={scenario === "empty" ? "default" : "outline"}
+                  onClick={() => triggerScenario("empty")}
+                >
+                  List Kosong ({"[]"})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={scenario === "error" ? "destructive" : "outline"}
+                  onClick={() => triggerScenario("error")}
+                >
+                  Simulasi Error ({"{ error }"})
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {isMockLoading ? (
+              <LoadingState count={2} />
+            ) : mockError ? (
+              <ErrorState
+                title="Gagal memuat data dari mock API"
+                message={mockError}
+                onRetry={() => triggerScenario("success")}
+              />
+            ) : mockComplaints.length === 0 ? (
+              <EmptyState
+                title="Belum ada aduan"
+                description="Mock API mengembalikan array kosong [] sesuai kontrak docs/api.md."
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => triggerScenario("success")}
+                  >
+                    Muat ulang data contoh
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="space-y-3">
+                <div className="divide-y divide-border rounded-xl border border-border">
+                  {mockComplaints.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center"
+                    >
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-foreground">
+                          #{item.id} — {item.title}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.user.name} (Rumah {item.user.house_number}) •{" "}
+                          {item.category.name}
+                        </p>
+                      </div>
+                      <StatusBadge status={item.status} />
+                    </div>
+                  ))}
+                </div>
+
+                {mockMeta ? (
+                  <p className="text-xs text-muted-foreground">
+                    Metadata pagination: halaman{" "}
+                    <span className="font-semibold text-foreground">
+                      {mockMeta.page}
+                    </span>
+                    , per halaman{" "}
+                    <span className="font-semibold text-foreground">
+                      {mockMeta.per_page}
+                    </span>
+                    , total{" "}
+                    <span className="font-semibold text-foreground">
+                      {mockMeta.total}
+                    </span>{" "}
+                    aduan.
+                  </p>
+                ) : null}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         <section className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row">
