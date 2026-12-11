@@ -1,5 +1,7 @@
-﻿import type { Metadata } from "next";
+﻿import { Suspense } from "react";
+import type { Metadata } from "next";
 import { AduanListView } from "@/components/aduan/aduan-list-view";
+import { LoadingState } from "@/components/shared/loading-state";
 
 export const metadata: Metadata = {
   title: "Aduan Saya - LaporRT",
@@ -7,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function WargaAduanPage() {
-  return <AduanListView />;
+  return (
+    <Suspense fallback={<LoadingState count={5} />}>
+      <AduanListView />
+    </Suspense>
+  );
 }

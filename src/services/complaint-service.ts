@@ -4,7 +4,11 @@ import {
   MOCK_API_COMPLAINT_DETAIL,
   MOCK_API_COMPLAINTS,
 } from "@/data/api-mock";
-import { ApiClientError, apiRequest } from "@/services/api-client";
+import {
+  ApiClientError,
+  apiRequest,
+  internalApiRequest,
+} from "@/services/api-client";
 import type {
   AdminStats,
   ApiPaginatedResponse,
@@ -35,16 +39,19 @@ export async function fetchComplaints(
   const shouldUseMock = USE_MOCK || Boolean(mockOptions.forceMock);
 
   if (!shouldUseMock) {
-    return apiRequest<ApiPaginatedResponse<Complaint>>("/complaints", {
-      method: "GET",
-      query: {
-        page: params.page,
-        per_page: params.per_page,
-        status: params.status,
-        category_id: params.category_id,
-        q: params.q,
-      },
-    });
+    return internalApiRequest<ApiPaginatedResponse<Complaint>>(
+      "/api/complaints",
+      {
+        method: "GET",
+        query: {
+          page: params.page,
+          per_page: params.per_page,
+          status: params.status,
+          category_id: params.category_id,
+          q: params.q,
+        },
+      }
+    );
   }
 
   await wait(mockOptions.delayMs ?? 350);
@@ -137,9 +144,17 @@ export async function fetchCategories(
   onlyActive = false
 ): Promise<ApiSuccessResponse<Category[]>> {
   if (!USE_MOCK) {
-    return apiRequest<ApiSuccessResponse<Category[]>>("/categories", {
-      method: "GET",
-    });
+    const result = await internalApiRequest<ApiSuccessResponse<Category[]>>(
+      "/api/categories",
+      {
+        method: "GET",
+      }
+    );
+    return {
+      data: onlyActive
+        ? result.data.filter((cat) => cat.is_active)
+        : result.data,
+    };
   }
 
   await wait(200);

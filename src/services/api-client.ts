@@ -26,20 +26,29 @@ export class ApiClientError extends Error {
   }
 }
 
+function appendQueryParams(url: URL, query?: QueryParams): void {
+  if (!query) return;
+
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") {
+      url.searchParams.set(key, String(value));
+    }
+  }
+}
+
 function buildApiUrl(endpoint: string, query?: QueryParams): string {
   const cleanBase = API_BASE_URL.replace(/\/+$/, "");
   const cleanEndpoint = endpoint.replace(/^\/+/, "");
   const url = new URL(`${cleanBase}/${cleanEndpoint}`);
-
-  if (query) {
-    for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null && value !== "") {
-        url.searchParams.set(key, String(value));
-      }
-    }
-  }
-
+  appendQueryParams(url, query);
   return url.toString();
+}
+
+function buildInternalUrl(path: string, query?: QueryParams): string {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const url = new URL(cleanPath, "http://localhost");
+  appendQueryParams(url, query);
+  return `${url.pathname}${url.search}`;
 }
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
@@ -112,9 +121,10 @@ export async function apiRequest<TResponse>(
  */
 export async function internalApiRequest<TResponse>(
   path: string,
-  options: Omit<ApiRequestOptions, "token" | "query"> = {}
+  options: Omit<ApiRequestOptions, "token"> = {}
 ): Promise<TResponse> {
-  const { body, headers, ...fetchOptions } = options;
+  const { query, body, headers, ...fetchOptions } = options;
+  const url = buildInternalUrl(path, query);
 
   const requestHeaders = new Headers(headers);
   if (!requestHeaders.has("Accept")) {
@@ -126,7 +136,7 @@ export async function internalApiRequest<TResponse>(
 
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(url, {
       ...fetchOptions,
       headers: requestHeaders,
       credentials: "include",
@@ -147,6 +157,14 @@ export async function internalApiRequest<TResponse>(
   }
 
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      typeof window !== "undefined" &&
+      !path.startsWith("/api/auth/login")
+    ) {
+      window.location.replace("/login");
+    }
+
     const message = extractErrorMessage(
       payload,
       "Terjadi kesalahan pada server"
