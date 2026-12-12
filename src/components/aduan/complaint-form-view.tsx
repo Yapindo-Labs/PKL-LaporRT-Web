@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
+import { ErrorState } from "@/components/shared/error-state";
+import { LoadingState } from "@/components/shared/loading-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,64 +19,178 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  COMPLAINT_CATEGORIES,
-  MOCK_COMPLAINTS,
-} from "@/data/mock-complaints";
 import { cn } from "@/lib/utils";
+import { ApiClientError } from "@/services/api-client";
+import {
+  createComplaint,
+  fetchCategories,
+  fetchComplaintDetail,
+  updateComplaint,
+} from "@/services/complaint-service";
+import type { Category, ComplaintDetail } from "@/types/api";
 
 interface FormErrors {
   category?: string;
   title?: string;
-  description?: string;
+  body?: string;
 }
 
-const CATEGORY_SELECT_ITEMS: Record<string, string> = {
-  "": "Pilih kategori",
-  ...Object.fromEntries(COMPLAINT_CATEGORIES.map((cat) => [cat, cat])),
-};
+interface ComplaintFormContentProps {
+  rawEditId: string | null;
+}
+
+function parsePositiveId(raw: string | null): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
 
 export function ComplaintFormView() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const editId = searchParams.get("id");
+  const rawEditId = searchParams.get("id");
 
-  const existingComplaint = editId
-    ? MOCK_COMPLAINTS.find((item) => item.id === editId)
-    : undefined;
+  return (
+    <ComplaintFormContent
+      key={rawEditId ?? "create"}
+      rawEditId={rawEditId}
+    />
+  );
+}
 
-  const isEditMode = Boolean(editId);
-  const isEditable =
-    !isEditMode || existingComplaint?.status === "pending";
+function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
+  const router = useRouter();
+  const isEditMode = rawEditId !== null && rawEditId.trim() !== "";
+  const parsedEditId = useMemo(() => parsePositiveId(rawEditId), [rawEditId]);
+  const hasInvalidEditId = isEditMode && !parsedEditId;
 
-  const [category, setCategory] = useState<string>(
-    existingComplaint?.status === "pending" ? existingComplaint.category : ""
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [existingComplaint, setExistingComplaint] =
+    useState<ComplaintDetail | null>(null);
+
+  const [isLoadingInitial, setIsLoadingInitial] = useState<boolean>(
+    !hasInvalidEditId
   );
-  const [title, setTitle] = useState<string>(
-    existingComplaint?.status === "pending" ? existingComplaint.title : ""
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [blockedMessage, setBlockedMessage] = useState<string | null>(
+    hasInvalidEditId
+      ? "ID pengaduan tidak valid atau tidak dapat diubah."
+      : null
   );
-  const [description, setDescription] = useState<string>(
-    existingComplaint?.status === "pending" ? existingComplaint.description : ""
-  );
+  const [retryCounter, setRetryCounter] = useState<number>(0);
+
+  const [categoryId, setCategoryId] = useState<string>("");
+  const [title, setTitle] = useState<string>("");
+  const [body, setBody] = useState<string>("");
   const [errors, setErrors] = useState<FormErrors>({});
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (hasInvalidEditId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadInitialData() {
+      try {
+        const [categoriesRes, detailRes] = await Promise.all([
+          fetchCategories(true),
+          isEditMode && parsedEditId
+            ? fetchComplaintDetail(parsedEditId)
+            : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
+        const activeCategories = categoriesRes.data;
+        setCategories(activeCategories);
+
+        if (detailRes) {
+          const detail = detailRes.data;
+          setExistingComplaint(detail);
+
+          if (detail.status !== "pending") {
+            const statusLabel =
+              detail.status === "in_progress" ? "Diproses" : "Selesai";
+            setBlockedMessage(
+              `Aduan "${detail.title}" sudah berstatus ${statusLabel}, sehingga tidak dapat diubah lagi.`
+            );
+          } else {
+            const isCategoryStillActive = activeCategories.some(
+              (cat) => cat.id === detail.category_id
+            );
+            setCategoryId(
+              isCategoryStillActive ? String(detail.category_id) : ""
+            );
+            setTitle(detail.title);
+            setBody(detail.body);
+          }
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiClientError) {
+          if (err.status === 401) {
+            router.replace("/login");
+            return;
+          }
+          if (
+            isEditMode &&
+            (err.status === 400 || err.status === 404 || err.status === 409)
+          ) {
+            setBlockedMessage(err.message);
+          } else {
+            setLoadError(err.message);
+          }
+        } else {
+          setLoadError("Terjadi kesalahan saat memuat data formulir.");
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingInitial(false);
+        }
+      }
+    }
+
+    void loadInitialData();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasInvalidEditId, isEditMode, parsedEditId, retryCounter, router]);
+
+  const categorySelectItems = useMemo<Record<string, string>>(
+    () => ({
+      "":
+        categories.length > 0
+          ? "Pilih kategori"
+          : "Tidak ada kategori aktif",
+      ...Object.fromEntries(
+        categories.map((cat) => [String(cat.id), cat.name])
+      ),
+    }),
+    [categories]
+  );
 
   const validateForm = (): FormErrors => {
     const nextErrors: FormErrors = {};
 
-    if (!category.trim()) {
+    const numericCategoryId = Number(categoryId);
+    if (
+      !categoryId ||
+      !Number.isInteger(numericCategoryId) ||
+      numericCategoryId <= 0
+    ) {
       nextErrors.category = "Kategori wajib dipilih";
     }
 
     if (!title.trim()) {
       nextErrors.title = "Judul aduan wajib diisi";
-    } else if (title.trim().length < 5) {
-      nextErrors.title = "Judul aduan minimal 5 karakter";
     }
 
-    if (!description.trim()) {
-      nextErrors.description = "Isi aduan wajib diisi";
-    } else if (description.trim().length < 10) {
-      nextErrors.description = "Isi aduan minimal 10 karakter";
+    if (!body.trim()) {
+      nextErrors.body = "Isi aduan wajib diisi";
     }
 
     return nextErrors;
@@ -82,44 +198,88 @@ export function ComplaintFormView() {
 
   const handleCategoryChange = (value: string | null) => {
     const nextValue = value ?? "";
-    setCategory(nextValue);
+    setCategoryId(nextValue);
     if (errors.category && nextValue.trim()) {
       setErrors((prev) => ({ ...prev, category: undefined }));
     }
+    if (apiError) setApiError(null);
   };
 
   const handleTitleChange = (value: string) => {
     setTitle(value);
-    if (errors.title && value.trim().length >= 5) {
+    if (errors.title && value.trim()) {
       setErrors((prev) => ({ ...prev, title: undefined }));
     }
+    if (apiError) setApiError(null);
   };
 
-  const handleDescriptionChange = (value: string) => {
-    setDescription(value);
-    if (errors.description && value.trim().length >= 10) {
-      setErrors((prev) => ({ ...prev, description: undefined }));
+  const handleBodyChange = (value: string) => {
+    setBody(value);
+    if (errors.body && value.trim()) {
+      setErrors((prev) => ({ ...prev, body: undefined }));
     }
+    if (apiError) setApiError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleRetry = () => {
+    setIsLoadingInitial(true);
+    setLoadError(null);
+    setBlockedMessage(null);
+    setApiError(null);
+    setRetryCounter((prev) => prev + 1);
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting || blockedMessage) return;
 
     const validationErrors = validateForm();
     setErrors(validationErrors);
+    setApiError(null);
 
     if (Object.keys(validationErrors).length > 0) {
       return;
     }
 
-    if (isEditMode) {
-      toast.success("Perubahan aduan berhasil disimpan");
-    } else {
-      toast.success("Aduan baru berhasil dikirim");
-    }
+    const payload = {
+      category_id: Number(categoryId),
+      title: title.trim(),
+      body: body.trim(),
+    };
 
-    router.push("/aduan");
+    setIsSubmitting(true);
+    try {
+      if (isEditMode && parsedEditId) {
+        await updateComplaint(parsedEditId, payload);
+        toast.success("Perubahan aduan berhasil disimpan");
+      } else {
+        await createComplaint(payload);
+        toast.success("Aduan baru berhasil dikirim");
+      }
+
+      router.push("/aduan");
+      router.refresh();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        setApiError(err.message);
+        toast.error(err.message);
+      } else {
+        const fallback = "Terjadi kesalahan saat menyimpan aduan.";
+        setApiError(fallback);
+        toast.error(fallback);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const isEditable =
+    !isEditMode ||
+    (!blockedMessage && existingComplaint?.status === "pending");
 
   return (
     <div>
@@ -146,19 +306,22 @@ export function ComplaintFormView() {
 
       {/* Konten Utama: Form di Kiri + Info Mode Ubah di Kanan */}
       <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,540px)_270px]">
-        {!isEditable ? (
+        {isLoadingInitial ? (
+          <LoadingState count={3} />
+        ) : loadError ? (
+          <ErrorState
+            title="Gagal memuat formulir aduan"
+            message={loadError}
+            onRetry={handleRetry}
+          />
+        ) : !isEditable ? (
           <div className="space-y-4 rounded-xl border border-border bg-card p-6">
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
               <AlertTitle>Aduan tidak dapat diubah</AlertTitle>
               <AlertDescription>
-                {existingComplaint
-                  ? `Aduan "${existingComplaint.title}" sudah berstatus ${
-                      existingComplaint.status === "in_progress"
-                        ? "Diproses"
-                        : "Selesai"
-                    }, sehingga tidak dapat diubah lagi.`
-                  : "Data aduan tidak ditemukan atau sudah tidak dapat diubah."}
+                {blockedMessage ??
+                  "Data aduan tidak ditemukan atau sudah tidak dapat diubah."}
               </AlertDescription>
             </Alert>
 
@@ -179,6 +342,18 @@ export function ComplaintFormView() {
             noValidate
             className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
           >
+            {apiError ? (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertTitle>
+                  {isEditMode
+                    ? "Gagal menyimpan perubahan"
+                    : "Gagal mengirim aduan"}
+                </AlertTitle>
+                <AlertDescription>{apiError}</AlertDescription>
+              </Alert>
+            ) : null}
+
             {/* Field 1: Kategori */}
             <div className="space-y-1.5">
               <Label
@@ -188,9 +363,10 @@ export function ComplaintFormView() {
                 Kategori
               </Label>
               <Select
-                value={category}
-                items={CATEGORY_SELECT_ITEMS}
+                value={categoryId}
+                items={categorySelectItems}
                 onValueChange={handleCategoryChange}
+                disabled={isSubmitting || categories.length === 0}
               >
                 <SelectTrigger
                   id="category"
@@ -203,13 +379,13 @@ export function ComplaintFormView() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent align="start">
-                  {COMPLAINT_CATEGORIES.map((item) => (
+                  {categories.map((cat) => (
                     <SelectItem
-                      key={item}
-                      value={item}
+                      key={cat.id}
+                      value={String(cat.id)}
                       className="text-[13px]"
                     >
-                      {item}
+                      {cat.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -239,6 +415,7 @@ export function ComplaintFormView() {
                 id="title"
                 type="text"
                 value={title}
+                disabled={isSubmitting}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 placeholder="Contoh: Lampu jalan depan rumah B-07 mati sejak Senin"
                 className={cn(
@@ -268,20 +445,21 @@ export function ComplaintFormView() {
               <Textarea
                 id="description"
                 rows={6}
-                value={description}
-                onChange={(e) => handleDescriptionChange(e.target.value)}
+                value={body}
+                disabled={isSubmitting}
+                onChange={(e) => handleBodyChange(e.target.value)}
                 className={cn(
                   "min-h-36 resize-y rounded-lg bg-background p-3 text-[13px]",
-                  errors.description &&
+                  errors.body &&
                     "border-destructive focus-visible:border-destructive focus-visible:ring-0"
                 )}
               />
-              {errors.description ? (
+              {errors.body ? (
                 <p
                   role="alert"
                   className="text-[11px] font-medium text-destructive"
                 >
-                  {errors.description}
+                  {errors.body}
                 </p>
               ) : null}
             </div>
@@ -292,15 +470,23 @@ export function ComplaintFormView() {
                 nativeButton={false}
                 render={<Link href="/aduan" />}
                 variant="outline"
+                disabled={isSubmitting}
                 className="h-9 w-full rounded-lg px-4 text-xs font-medium sm:w-auto"
               >
                 Batal
               </Button>
               <Button
                 type="submit"
+                disabled={isSubmitting || categories.length === 0}
                 className="h-9 w-full rounded-lg px-4 text-xs font-medium sm:w-auto"
               >
-                {isEditMode ? "Simpan perubahan" : "Kirim aduan"}
+                {isSubmitting
+                  ? isEditMode
+                    ? "Menyimpan..."
+                    : "Mengirim..."
+                  : isEditMode
+                    ? "Simpan perubahan"
+                    : "Kirim aduan"}
               </Button>
             </div>
           </form>
@@ -326,4 +512,4 @@ export function ComplaintFormView() {
       </div>
     </div>
   );
-}
+} 
