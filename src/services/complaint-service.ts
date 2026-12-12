@@ -17,6 +17,8 @@ import type {
   Complaint,
   ComplaintDetail,
   ComplaintListParams,
+  CreateComplaintRequest,
+  UpdateComplaintRequest,
 } from "@/types/api";
 
 export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
@@ -110,9 +112,12 @@ export async function fetchComplaintDetail(
   const shouldUseMock = USE_MOCK || Boolean(mockOptions.forceMock);
 
   if (!shouldUseMock) {
-    return apiRequest<ApiSuccessResponse<ComplaintDetail>>(`/complaints/${id}`, {
-      method: "GET",
-    });
+    return internalApiRequest<ApiSuccessResponse<ComplaintDetail>>(
+      `/api/complaints/${id}`,
+      {
+        method: "GET",
+      }
+    );
   }
 
   await wait(mockOptions.delayMs ?? 300);
@@ -136,6 +141,98 @@ export async function fetchComplaintDetail(
           complaint_id: found.id,
         })
       ),
+    },
+  };
+}
+
+export async function createComplaint(
+  payload: CreateComplaintRequest
+): Promise<ApiSuccessResponse<Complaint>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<Complaint>>(
+      "/api/complaints",
+      {
+        method: "POST",
+        body: payload,
+      }
+    );
+  }
+
+  await wait(300);
+  const category = MOCK_API_CATEGORIES.find(
+    (cat) => cat.id === payload.category_id && cat.is_active
+  );
+  if (!category) {
+    throw new ApiClientError(
+      400,
+      "Input tidak valid atau kategori tidak aktif"
+    );
+  }
+
+  const now = new Date().toISOString();
+  return {
+    data: {
+      id: Date.now(),
+      user_id: 2,
+      category_id: category.id,
+      title: payload.title,
+      body: payload.body,
+      status: "pending",
+      category: { id: category.id, name: category.name },
+      user: { id: 2, name: "Budi Santoso", house_number: "A-12" },
+      created_at: now,
+      updated_at: now,
+    },
+  };
+}
+
+export async function updateComplaint(
+  id: number,
+  payload: UpdateComplaintRequest
+): Promise<ApiSuccessResponse<Complaint>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<Complaint>>(
+      `/api/complaints/${id}`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  await wait(300);
+  const existing = MOCK_API_COMPLAINTS.find((item) => item.id === id);
+  if (!existing) {
+    throw new ApiClientError(404, "Pengaduan tidak ditemukan");
+  }
+  if (existing.status !== "pending") {
+    throw new ApiClientError(
+      409,
+      "Pengaduan yang sudah diproses atau selesai tidak dapat diubah"
+    );
+  }
+
+  const nextCategory = payload.category_id
+    ? MOCK_API_CATEGORIES.find(
+        (cat) => cat.id === payload.category_id && cat.is_active
+      )
+    : MOCK_API_CATEGORIES.find((cat) => cat.id === existing.category_id);
+
+  if (!nextCategory) {
+    throw new ApiClientError(
+      400,
+      "Data pembaruan tidak valid atau kategori tidak aktif"
+    );
+  }
+
+  return {
+    data: {
+      ...existing,
+      category_id: nextCategory.id,
+      category: { id: nextCategory.id, name: nextCategory.name },
+      title: payload.title ?? existing.title,
+      body: payload.body ?? existing.body,
+      updated_at: new Date().toISOString(),
     },
   };
 }
