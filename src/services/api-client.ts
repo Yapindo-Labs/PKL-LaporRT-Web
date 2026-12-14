@@ -64,7 +64,7 @@ function extractErrorMessage(payload: unknown, fallback: string): string {
 }
 
 /**
- * Request langsung ke Backend Go (menggunakan header Authorization: Bearer).
+ * Request dari server Next.js ke Backend Go (menggunakan header Authorization: Bearer).
  */
 export async function apiRequest<TResponse>(
   endpoint: string,
@@ -94,7 +94,7 @@ export async function apiRequest<TResponse>(
   } catch {
     throw new ApiClientError(
       0,
-      "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
+      "Tidak dapat terhubung ke server backend. Silakan coba lagi beberapa saat."
     );
   }
 
@@ -145,7 +145,7 @@ export async function internalApiRequest<TResponse>(
   } catch {
     throw new ApiClientError(
       0,
-      "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
+      "Tidak dapat terhubung ke server. Periksa koneksi Anda atau coba lagi beberapa saat."
     );
   }
 
@@ -157,14 +157,6 @@ export async function internalApiRequest<TResponse>(
   }
 
   if (!response.ok) {
-    if (
-      response.status === 401 &&
-      typeof window !== "undefined" &&
-      !path.startsWith("/api/auth/login")
-    ) {
-      window.location.replace("/login");
-    }
-
     const message = extractErrorMessage(
       payload,
       "Terjadi kesalahan pada server"

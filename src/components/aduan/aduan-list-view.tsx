@@ -238,8 +238,12 @@ export function AduanListView() {
         if (!cancelled) {
           setCategories(response.data);
         }
-      } catch {
-        // Jika gagal memuat kategori, tetap biarkan opsi "Semua kategori" berfungsi
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiClientError && err.status === 401) {
+          router.replace("/login");
+          return;
+        }
       } finally {
         if (!cancelled) {
           setIsLoadingCategories(false);
@@ -251,7 +255,7 @@ export function AduanListView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   // Ambil daftar aduan berdasarkan query URL
   useEffect(() => {
@@ -288,6 +292,10 @@ export function AduanListView() {
         setErrorMessage(null);
       } catch (err) {
         if (cancelled) return;
+        if (err instanceof ApiClientError && err.status === 401) {
+          router.replace("/login");
+          return;
+        }
         const message =
           err instanceof ApiClientError
             ? err.message
@@ -310,6 +318,7 @@ export function AduanListView() {
     categoryFilter,
     currentPage,
     retryCounter,
+    router,
     updateUrlParams,
   ]);
 
@@ -516,7 +525,7 @@ export function AduanListView() {
         )
       ) : (
         <>
-          {/* Tampilan Desktop: Tabel/List Terpadu dalam Satu Card */}
+          {/* Tampilan Desktop & Tablet: Tabel/List Terpadu dalam Satu Card */}
           <div className="hidden overflow-hidden rounded-xl border border-border bg-card sm:block">
             {hasActiveFilter ? (
               <div className="border-b border-border px-5 py-2.5 text-xs text-muted-foreground">
@@ -582,7 +591,7 @@ export function AduanListView() {
                 className="rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-sm leading-snug font-semibold text-foreground">
+                  <h2 className="min-w-0 flex-1 text-sm leading-snug font-semibold wrap-break-word text-foreground">
                     <Link
                       href={`/aduan/${item.id}`}
                       className="hover:underline"
@@ -592,10 +601,24 @@ export function AduanListView() {
                   </h2>
                   <StatusBadge status={item.status} className="shrink-0" />
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {item.category.name} &middot;{" "}
-                  {formatSubmittedShort(item.created_at)}
-                </p>
+                <div className="mt-2.5 flex items-center justify-between gap-2">
+                  <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
+                    {item.category.name} &middot;{" "}
+                    {formatSubmittedShort(item.created_at)}
+                  </p>
+                  {item.status === "pending" ? (
+                    <Button
+                      nativeButton={false}
+                      render={<Link href={`/aduan/buat?id=${item.id}`} />}
+                      variant="outline"
+                      size="sm"
+                      className="h-7 shrink-0 px-2.5 text-xs"
+                    >
+                      <Pencil className="size-3" />
+                      Ubah
+                    </Button>
+                  ) : null}
+                </div>
               </article>
             ))}
           </div>
