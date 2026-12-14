@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingState } from "@/components/shared/loading-state";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { useAuthError } from "@/hooks/use-auth-error";
 import { ApiClientError } from "@/services/api-client";
 import {
   fetchCategories,
@@ -139,6 +140,7 @@ export function AduanListView() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { handleUnauthorized } = useAuthError();
 
   const urlQuery = searchParams.get("q") ?? "";
   const statusFilter = parseStatusParam(searchParams.get("status"));
@@ -240,10 +242,7 @@ export function AduanListView() {
         }
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof ApiClientError && err.status === 401) {
-          router.replace("/login");
-          return;
-        }
+        if (handleUnauthorized(err)) return;
       } finally {
         if (!cancelled) {
           setIsLoadingCategories(false);
@@ -255,7 +254,7 @@ export function AduanListView() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [handleUnauthorized]);
 
   // Ambil daftar aduan berdasarkan query URL
   useEffect(() => {
@@ -292,10 +291,7 @@ export function AduanListView() {
         setErrorMessage(null);
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof ApiClientError && err.status === 401) {
-          router.replace("/login");
-          return;
-        }
+        if (handleUnauthorized(err)) return;
         const message =
           err instanceof ApiClientError
             ? err.message
@@ -318,7 +314,7 @@ export function AduanListView() {
     categoryFilter,
     currentPage,
     retryCounter,
-    router,
+    handleUnauthorized,
     updateUrlParams,
   ]);
 
@@ -577,7 +573,7 @@ export function AduanListView() {
             </div>
           </div>
 
-          {/* Tampilan Mobile: Kartu Terpisah per Item */}
+          {/* Tampilan Mobile: Kartu Terpisah per Item (ubah lewat halaman detail) */}
           <div className="space-y-3 sm:hidden">
             {hasActiveFilter ? (
               <p className="text-xs text-muted-foreground">
@@ -601,24 +597,10 @@ export function AduanListView() {
                   </h2>
                   <StatusBadge status={item.status} className="shrink-0" />
                 </div>
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
-                    {item.category.name} &middot;{" "}
-                    {formatSubmittedShort(item.created_at)}
-                  </p>
-                  {item.status === "pending" ? (
-                    <Button
-                      nativeButton={false}
-                      render={<Link href={`/aduan/buat?id=${item.id}`} />}
-                      variant="outline"
-                      size="sm"
-                      className="h-7 shrink-0 px-2.5 text-xs"
-                    >
-                      <Pencil className="size-3" />
-                      Ubah
-                    </Button>
-                  ) : null}
-                </div>
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                  {item.category.name} &middot;{" "}
+                  {formatSubmittedShort(item.created_at)}
+                </p>
               </article>
             ))}
           </div>

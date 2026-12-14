@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuthError } from "@/hooks/use-auth-error";
 import { cn } from "@/lib/utils";
 import { ApiClientError } from "@/services/api-client";
 import {
@@ -61,6 +62,7 @@ export function ComplaintFormView() {
 
 function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
   const router = useRouter();
+  const { handleUnauthorized } = useAuthError();
   const isEditMode = rawEditId !== null && rawEditId.trim() !== "";
   const parsedEditId = useMemo(() => parsePositiveId(rawEditId), [rawEditId]);
   const hasInvalidEditId = isEditMode && !parsedEditId;
@@ -131,11 +133,8 @@ function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
         }
       } catch (err) {
         if (cancelled) return;
+        if (handleUnauthorized(err)) return;
         if (err instanceof ApiClientError) {
-          if (err.status === 401) {
-            router.replace("/login");
-            return;
-          }
           if (
             isEditMode &&
             (err.status === 400 || err.status === 404 || err.status === 409)
@@ -158,7 +157,13 @@ function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
     return () => {
       cancelled = true;
     };
-  }, [hasInvalidEditId, isEditMode, parsedEditId, retryCounter, router]);
+  }, [
+    hasInvalidEditId,
+    isEditMode,
+    parsedEditId,
+    retryCounter,
+    handleUnauthorized,
+  ]);
 
   const categorySelectItems = useMemo<Record<string, string>>(
     () => ({
@@ -260,11 +265,8 @@ function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
       router.push("/aduan");
       router.refresh();
     } catch (err) {
+      if (handleUnauthorized(err)) return;
       if (err instanceof ApiClientError) {
-        if (err.status === 401) {
-          router.replace("/login");
-          return;
-        }
         setApiError(err.message);
         toast.error(err.message);
       } else {
@@ -304,8 +306,8 @@ function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
         </p>
       </div>
 
-      {/* Konten Utama: Form di Kiri + Info Mode Ubah di Kanan */}
-      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,540px)_270px]">
+      {/* Konten Utama Form */}
+      <div className="mt-6 max-w-135">
         {isLoadingInitial ? (
           <LoadingState count={3} />
         ) : loadError ? (
@@ -491,25 +493,7 @@ function ComplaintFormContent({ rawEditId }: ComplaintFormContentProps) {
             </div>
           </form>
         )}
-
-        {/* Kartu Penjelasan Mode Ubah Aduan */}
-        <aside className="rounded-xl border border-border/80 bg-muted/40 p-5">
-          <h2 className="text-[13px] font-semibold text-foreground">
-            Mode ubah aduan
-          </h2>
-          <p className="mt-2.5 text-xs leading-[1.65] text-muted-foreground">
-            Halaman yang sama dipakai untuk mengubah aduan: judul jadi
-            &ldquo;Ubah aduan&rdquo;, form terisi data lama, tombol jadi
-            &ldquo;Simpan perubahan&rdquo;.
-          </p>
-          <p className="mt-3 text-xs leading-[1.65] text-muted-foreground">
-            Tombol ubah cuma muncul selama status{" "}
-            <strong className="font-semibold text-foreground">Menunggu</strong>.
-            Kalau status sudah Diproses atau Selesai, halaman ini tidak bisa
-            dibuka.
-          </p>
-        </aside>
       </div>
     </div>
   );
-} 
+}

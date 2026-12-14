@@ -1,20 +1,28 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ChevronLeft, Lock } from "lucide-react";
+import { AlertCircle, ChevronLeft, Lock } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { useAuthError } from "@/hooks/use-auth-error";
+import { ApiClientError } from "@/services/api-client";
 import {
-  StatusBadge,
-} from "@/components/shared/status-badge";
-import type { ComplaintStatus } from "@/types/api";
+  createComplaintResponse,
+  fetchComplaintDetail,
+  fetchComplaintResponses,
+} from "@/services/complaint-service";
+import type {
+  ComplaintDetail,
+  ComplaintResponse,
+  ComplaintStatus,
+  ComplaintStatusHistory,
+} from "@/types/api";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  MOCK_COMPLAINTS,
-  type ComplaintResponseItem,
-} from "@/data/mock-complaints";
 import { cn } from "@/lib/utils";
 
 interface ComplaintDetailViewProps {
@@ -38,19 +46,175 @@ const LOCKED_EDIT_NOTES: Record<Exclude<ComplaintStatus, "pending">, string> = {
   done: "Tidak bisa diubah karena sudah selesai",
 };
 
+const fullDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Jakarta",
+});
+
+const shortDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+function formatDateTimeWib(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return `${fullDateFormatter.format(date)} WIB`;
+}
+
+function formatDateShort(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return shortDateFormatter.format(date);
+}
+
+function parsePositiveId(rawId: string): number | null {
+  const trimmed = decodeURIComponent(rawId).trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      <div className="h-5 w-36 animate-pulse rounded bg-muted/60" />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_272px] lg:items-start lg:gap-5">
+        <div className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6">
+          <div className="flex items-center justify-between">
+            <div className="h-6 w-24 animate-pulse rounded-full bg-muted/60" />
+            <div className="h-4 w-14 animate-pulse rounded bg-muted/60" />
+          </div>
+          <div className="h-7 w-3/4 animate-pulse rounded bg-muted/60" />
+          <div className="h-4 w-1/2 animate-pulse rounded bg-muted/60" />
+          <div className="space-y-2 pt-2">
+            <div className="h-4 w-full animate-pulse rounded bg-muted/60" />
+            <div className="h-4 w-5/6 animate-pulse rounded bg-muted/60" />
+          </div>
+        </div>
+
+        <div className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6">
+          <div className="h-5 w-32 animate-pulse rounded bg-muted/60" />
+          <div className="h-12 w-full animate-pulse rounded bg-muted/60" />
+          <div className="h-12 w-full animate-pulse rounded bg-muted/60" />
+        </div>
+
+        <div className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6">
+          <div className="h-5 w-28 animate-pulse rounded bg-muted/60" />
+          <div className="h-20 w-full animate-pulse rounded-xl bg-muted/60" />
+          <div className="h-24 w-full animate-pulse rounded-lg bg-muted/60" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
-  const normalizedId = decodeURIComponent(complaintId).trim().toLowerCase();
-  const complaint = MOCK_COMPLAINTS.find(
-    (item) => item.id.toLowerCase() === normalizedId
-  );
+  const { handleUnauthorized } = useAuthError();
+  const numericId = parsePositiveId(complaintId);
 
-  const [responses, setResponses] = useState<ComplaintResponseItem[]>(
-    () => complaint?.responses ?? []
+  const [complaint, setComplaint] = useState<ComplaintDetail | null>(null);
+  const [responses, setResponses] = useState<ComplaintResponse[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(numericId !== null);
+  const [notFoundMessage, setNotFoundMessage] = useState<string | null>(
+    numericId === null ? "ID pengaduan tidak valid." : null
   );
+  const [loadErrorMessage, setLoadErrorMessage] = useState<string | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+
   const [replyMessage, setReplyMessage] = useState("");
-  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replyFieldError, setReplyFieldError] = useState<string | null>(null);
+  const [replyApiError, setReplyApiError] = useState<string | null>(null);
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 
-  if (!complaint) {
+  useEffect(() => {
+    if (numericId === null) return;
+    const validId = numericId;
+    let cancelled = false;
+
+    async function loadDetailAndResponses() {
+      try {
+        const [detailRes, responsesRes] = await Promise.all([
+          fetchComplaintDetail(validId),
+          fetchComplaintResponses(validId),
+        ]);
+
+        if (cancelled) return;
+
+        setComplaint(detailRes.data);
+        setResponses(responsesRes.data);
+        setNotFoundMessage(null);
+        setLoadErrorMessage(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (handleUnauthorized(err)) return;
+
+        if (err instanceof ApiClientError) {
+          if (err.status === 404 || err.status === 403 || err.status === 400) {
+            setNotFoundMessage(err.message);
+            setLoadErrorMessage(null);
+            return;
+          }
+          setLoadErrorMessage(err.message);
+          return;
+        }
+
+        setLoadErrorMessage(
+          "Terjadi kesalahan pada server. Coba lagi beberapa saat."
+        );
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadDetailAndResponses();
+    return () => {
+      cancelled = true;
+    };
+  }, [numericId, retryCounter, handleUnauthorized]);
+
+  const handleRetry = () => {
+    if (numericId === null) return;
+    setIsLoading(true);
+    setLoadErrorMessage(null);
+    setNotFoundMessage(null);
+    setRetryCounter((prev) => prev + 1);
+  };
+
+  if (isLoading) {
+    return <DetailSkeleton />;
+  }
+
+  if (loadErrorMessage) {
+    return (
+      <div className="space-y-4">
+        <Link
+          href="/aduan"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground"
+        >
+          <ChevronLeft className="size-3.5" />
+          Kembali ke Aduan Saya
+        </Link>
+
+        <ErrorState
+          title="Detail aduan gagal dimuat"
+          message={loadErrorMessage}
+          onRetry={handleRetry}
+        />
+      </div>
+    );
+  }
+
+  if (notFoundMessage || !complaint || numericId === null) {
     return (
       <div className="space-y-4">
         <Link
@@ -63,7 +227,10 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
 
         <EmptyState
           title="Pengaduan tidak ditemukan"
-          description="Data aduan yang Anda cari tidak tersedia atau sudah tidak dapat diakses."
+          description={
+            notFoundMessage ??
+            "Data aduan yang Anda cari tidak tersedia atau sudah tidak dapat diakses."
+          }
           action={
             <Button
               nativeButton={false}
@@ -80,28 +247,73 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
 
   const isLocked = complaint.status === "done";
 
-  const handleReplySubmit = (e: FormEvent<HTMLFormElement>) => {
+  const statusHistories: ComplaintStatusHistory[] =
+    complaint.status_histories && complaint.status_histories.length > 0
+      ? complaint.status_histories
+      : [
+          {
+            id: 0,
+            complaint_id: complaint.id,
+            from_status: null,
+            to_status: complaint.status,
+            changed_by: {
+              id: complaint.user.id,
+              name: complaint.user.name,
+              role: "resident",
+            },
+            created_at: complaint.created_at,
+          },
+        ];
+
+  const handleReplySubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isLocked) return;
+    if (isLocked || isSubmittingReply) return;
 
     const trimmed = replyMessage.trim();
     if (!trimmed) {
-      setReplyError("Isi tanggapan wajib diisi");
+      setReplyFieldError("Isi tanggapan wajib diisi");
       return;
     }
 
-    const newReply: ComplaintResponseItem = {
-      id: responses.length + 1,
-      userName: complaint.reporterName,
-      userRole: "resident",
-      message: trimmed,
-      createdAtShort: "Baru saja",
-    };
+    setIsSubmittingReply(true);
+    setReplyFieldError(null);
+    setReplyApiError(null);
 
-    setResponses((prev) => [...prev, newReply]);
-    setReplyMessage("");
-    setReplyError(null);
+    try {
+      const result = await createComplaintResponse(numericId, {
+        message: trimmed,
+      });
+
+      setResponses((prev) => [...prev, result.data]);
+      setReplyMessage("");
+    } catch (err) {
+      if (handleUnauthorized(err)) return;
+
+      if (err instanceof ApiClientError) {
+        setReplyApiError(err.message);
+
+        if (err.status === 409) {
+          try {
+            const latestDetail = await fetchComplaintDetail(numericId);
+            setComplaint(latestDetail.data);
+          } catch {
+            // Abaikan error refresh status sekunder
+          }
+        }
+        return;
+      }
+
+      setReplyApiError(
+        "Gagal mengirim balasan tanggapan. Silakan coba lagi beberapa saat."
+      );
+    } finally {
+      setIsSubmittingReply(false);
+    }
   };
+
+  const reporterLabel = complaint.user.house_number
+    ? `${complaint.user.name}, ${complaint.user.house_number}`
+    : complaint.user.name;
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -155,7 +367,7 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
             )}
           </div>
 
-          <h1 className="mt-3.5 text-lg leading-snug font-bold tracking-tight text-foreground sm:text-xl">
+          <h1 className="mt-3.5 text-lg leading-snug font-bold tracking-tight wrap-break-word text-foreground sm:text-xl">
             {complaint.title}
           </h1>
 
@@ -164,28 +376,28 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
             <span>
               <span className="text-muted-foreground">Kategori: </span>
               <span className="font-semibold text-foreground">
-                {complaint.category}
+                {complaint.category.name}
               </span>
             </span>
             <span>
               <span className="text-muted-foreground">Pelapor: </span>
               <span className="font-semibold text-foreground">
-                {complaint.reporterName}, {complaint.reporterHouseNumber}
+                {reporterLabel}
               </span>
             </span>
             <span className="text-muted-foreground">
-              Dikirim {complaint.submittedAtFull}
+              Dikirim {formatDateTimeWib(complaint.created_at)}
             </span>
           </div>
 
           {/* Metadata Mobile */}
           <div className="mt-2 space-y-0.5 text-xs text-muted-foreground sm:hidden">
-            <p>{complaint.category}</p>
-            <p>Dikirim {complaint.submittedAtFull}</p>
+            <p>{complaint.category.name}</p>
+            <p>Dikirim {formatDateTimeWib(complaint.created_at)}</p>
           </div>
 
-          <p className="mt-3.5 text-sm leading-relaxed whitespace-pre-line text-foreground">
-            {complaint.description}
+          <p className="mt-3.5 text-sm leading-relaxed whitespace-pre-line wrap-break-word text-foreground">
+            {complaint.body}
           </p>
         </section>
 
@@ -196,16 +408,16 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
           </h2>
 
           <ol className="mt-4">
-            {complaint.statusHistories.map((history, index) => {
-              const isLast = index === complaint.statusHistories.length - 1;
+            {statusHistories.map((history, index) => {
+              const isLast = index === statusHistories.length - 1;
               return (
                 <li key={history.id} className="relative flex gap-3">
-                  {/* Indikator Titik & Garis Vertikal (tetap tampil di item terakhir sesuai desain) */}
+                  {/* Indikator Titik & Garis Vertikal */}
                   <div className="flex flex-col items-center">
                     <span
                       className={cn(
                         "mt-0.5 size-3 shrink-0 rounded-full",
-                        STATUS_DOT_STYLES[history.toStatus]
+                        STATUS_DOT_STYLES[history.to_status]
                       )}
                     />
                     <span
@@ -220,13 +432,15 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
                   {/* Detail Status & Waktu */}
                   <div className={cn("min-w-0 flex-1", !isLast && "pb-3.5")}>
                     <p className="text-xs leading-tight font-semibold text-foreground sm:text-sm">
-                      {STATUS_TIMELINE_LABELS[history.toStatus]}
+                      {STATUS_TIMELINE_LABELS[history.to_status]}
                     </p>
                     <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">
-                      {history.changedByName} &middot; {history.createdAtFull}
+                      {history.changed_by.name} &middot;{" "}
+                      {formatDateTimeWib(history.created_at)}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground sm:hidden">
-                      {history.changedByName} &middot; {history.createdAtShort}
+                      {history.changed_by.name} &middot;{" "}
+                      {formatDateShort(history.created_at)}
                     </p>
                   </div>
                 </li>
@@ -252,11 +466,7 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
               </div>
             ) : (
               responses.map((item) => {
-                const isResident = item.userRole === "resident";
-                const senderLabel =
-                  !isResident && item.userTitle
-                    ? `${item.userName} (${item.userTitle})`
-                    : item.userName;
+                const isResident = item.user.role === "resident";
 
                 return (
                   <div
@@ -272,24 +482,24 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
                         isResident && "text-right"
                       )}
                     >
-                      {!isResident && item.userTitle ? (
+                      {!isResident ? (
                         <>
                           <span className="font-semibold text-foreground sm:hidden">
-                            {item.userName}
+                            {item.user.name}
                           </span>
                           <span className="hidden font-semibold text-foreground sm:inline">
-                            {senderLabel}
+                            {item.user.name} (Pengurus RT)
                           </span>
                         </>
                       ) : (
                         <span className="font-semibold text-foreground">
-                          {item.userName}
+                          {item.user.name}
                         </span>
                       )}{" "}
-                      &middot; {item.createdAtShort}
+                      &middot; {formatDateTimeWib(item.created_at)}
                     </p>
 
-                    <div className="mt-1.5 w-fit max-w-[88%] rounded-xl bg-muted/80 px-4 py-3 text-sm leading-relaxed text-foreground">
+                    <div className="mt-1.5 w-fit max-w-[88%] rounded-xl bg-muted/80 px-4 py-3 text-sm leading-relaxed whitespace-pre-line wrap-break-word text-foreground">
                       {item.message}
                     </div>
                   </div>
@@ -298,7 +508,7 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
             )}
           </div>
 
-          {/* Form Balas Tanggapan */}
+          {/* Form Balas Tanggapan (disembunyikan saat status aduan done) */}
           <div className="mt-5">
             {isLocked ? (
               <div className="flex items-center gap-2 rounded-xl bg-muted/80 px-4 py-3 text-xs text-muted-foreground">
@@ -309,6 +519,14 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
               </div>
             ) : (
               <form onSubmit={handleReplySubmit} className="space-y-3" noValidate>
+                {replyApiError ? (
+                  <Alert variant="destructive">
+                    <AlertCircle className="size-4" />
+                    <AlertTitle>Gagal mengirim balasan</AlertTitle>
+                    <AlertDescription>{replyApiError}</AlertDescription>
+                  </Alert>
+                ) : null}
+
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="reply-message"
@@ -319,27 +537,34 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
                   <Textarea
                     id="reply-message"
                     value={replyMessage}
+                    disabled={isSubmittingReply}
                     onChange={(e) => {
                       setReplyMessage(e.target.value);
-                      if (replyError && e.target.value.trim()) {
-                        setReplyError(null);
+                      if (replyFieldError && e.target.value.trim()) {
+                        setReplyFieldError(null);
+                      }
+                      if (replyApiError) {
+                        setReplyApiError(null);
                       }
                     }}
                     placeholder="Tulis balasan untuk pengurus RT"
-                    aria-invalid={Boolean(replyError)}
+                    aria-invalid={Boolean(replyFieldError)}
                     className="min-h-20 resize-y rounded-lg bg-background px-3.5 py-2.5 text-sm"
                   />
-                  {replyError ? (
-                    <p className="text-xs text-destructive">{replyError}</p>
+                  {replyFieldError ? (
+                    <p className="text-xs text-destructive">
+                      {replyFieldError}
+                    </p>
                   ) : null}
                 </div>
 
                 <div className="flex sm:justify-end">
                   <Button
                     type="submit"
+                    disabled={isSubmittingReply}
                     className="h-9 w-full px-4 text-xs font-medium sm:w-auto"
                   >
-                    Kirim balasan
+                    {isSubmittingReply ? "Mengirim..." : "Kirim balasan"}
                   </Button>
                 </div>
               </form>
