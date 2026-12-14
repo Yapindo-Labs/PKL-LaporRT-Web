@@ -17,7 +17,9 @@ import type {
   Complaint,
   ComplaintDetail,
   ComplaintListParams,
+  ComplaintResponse,
   CreateComplaintRequest,
+  CreateComplaintResponseRequest,
   UpdateComplaintRequest,
 } from "@/types/api";
 
@@ -29,6 +31,8 @@ export interface MockSimulationOptions {
   simulateEmpty?: boolean;
   delayMs?: number;
 }
+
+const mockResponsesStore: Record<number, ComplaintResponse[]> = {};
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -143,6 +147,72 @@ export async function fetchComplaintDetail(
       ),
     },
   };
+}
+
+export async function fetchComplaintResponses(
+  id: number
+): Promise<ApiSuccessResponse<ComplaintResponse[]>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<ComplaintResponse[]>>(
+      `/api/complaints/${id}/responses`,
+      {
+        method: "GET",
+      }
+    );
+  }
+
+  await wait(250);
+  return {
+    data: mockResponsesStore[id] ?? [],
+  };
+}
+
+export async function createComplaintResponse(
+  id: number,
+  payload: CreateComplaintResponseRequest
+): Promise<ApiSuccessResponse<ComplaintResponse>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<ComplaintResponse>>(
+      `/api/complaints/${id}/responses`,
+      {
+        method: "POST",
+        body: payload,
+      }
+    );
+  }
+
+  await wait(250);
+  const trimmed = payload.message.trim();
+  if (!trimmed) {
+    throw new ApiClientError(400, "Isi tanggapan wajib diisi");
+  }
+
+  const existing = MOCK_API_COMPLAINTS.find((item) => item.id === id);
+  if (!existing) {
+    throw new ApiClientError(404, "Pengaduan tidak ditemukan");
+  }
+  if (existing.status === "done") {
+    throw new ApiClientError(
+      409,
+      "Pengaduan yang sudah selesai tidak dapat diberi tanggapan"
+    );
+  }
+
+  const created: ComplaintResponse = {
+    id: Date.now(),
+    complaint_id: id,
+    user_id: existing.user_id,
+    message: trimmed,
+    user: {
+      id: existing.user.id,
+      name: existing.user.name,
+      role: "resident",
+    },
+    created_at: new Date().toISOString(),
+  };
+
+  mockResponsesStore[id] = [...(mockResponsesStore[id] ?? []), created];
+  return { data: created };
 }
 
 export async function createComplaint(
