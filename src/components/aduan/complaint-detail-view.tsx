@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AlertCircle, ChevronLeft, Lock } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -291,6 +292,7 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
 
       if (err instanceof ApiClientError) {
         setReplyApiError(err.message);
+        toast.error(err.message);
 
         if (err.status === 409) {
           try {
@@ -303,9 +305,10 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
         return;
       }
 
-      setReplyApiError(
-        "Gagal mengirim balasan tanggapan. Silakan coba lagi beberapa saat."
-      );
+      const fallback =
+        "Gagal mengirim balasan tanggapan. Silakan coba lagi beberapa saat.";
+      setReplyApiError(fallback);
+      toast.error(fallback);
     } finally {
       setIsSubmittingReply(false);
     }
@@ -509,7 +512,15 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
           </div>
 
           {/* Form Balas Tanggapan (disembunyikan saat status aduan done) */}
-          <div className="mt-5">
+          <div className="mt-5 space-y-3">
+            {replyApiError ? (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertTitle>Gagal mengirim balasan</AlertTitle>
+                <AlertDescription>{replyApiError}</AlertDescription>
+              </Alert>
+            ) : null}
+
             {isLocked ? (
               <div className="flex items-center gap-2 rounded-xl bg-muted/80 px-4 py-3 text-xs text-muted-foreground">
                 <Lock className="size-3.5 shrink-0" />
@@ -519,14 +530,6 @@ export function ComplaintDetailView({ complaintId }: ComplaintDetailViewProps) {
               </div>
             ) : (
               <form onSubmit={handleReplySubmit} className="space-y-3" noValidate>
-                {replyApiError ? (
-                  <Alert variant="destructive">
-                    <AlertCircle className="size-4" />
-                    <AlertTitle>Gagal mengirim balasan</AlertTitle>
-                    <AlertDescription>{replyApiError}</AlertDescription>
-                  </Alert>
-                ) : null}
-
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="reply-message"

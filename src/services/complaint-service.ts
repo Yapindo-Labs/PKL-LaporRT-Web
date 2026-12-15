@@ -21,6 +21,7 @@ import type {
   CreateComplaintRequest,
   CreateComplaintResponseRequest,
   UpdateComplaintRequest,
+  UpdateComplaintStatusRequest,
 } from "@/types/api";
 
 export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
@@ -302,6 +303,35 @@ export async function updateComplaint(
       category: { id: nextCategory.id, name: nextCategory.name },
       title: payload.title ?? existing.title,
       body: payload.body ?? existing.body,
+      updated_at: new Date().toISOString(),
+    },
+  };
+}
+
+export async function updateComplaintStatus(
+  id: number,
+  payload: UpdateComplaintStatusRequest
+): Promise<ApiSuccessResponse<Complaint>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<Complaint>>(
+      `/api/complaints/${id}/status`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  await wait(250);
+  const existing = MOCK_API_COMPLAINTS.find((item) => item.id === id);
+  if (!existing) {
+    throw new ApiClientError(404, "Pengaduan tidak ditemukan");
+  }
+
+  return {
+    data: {
+      ...existing,
+      status: payload.status,
       updated_at: new Date().toISOString(),
     },
   };

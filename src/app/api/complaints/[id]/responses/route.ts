@@ -3,7 +3,6 @@ import { proxyWithAuth } from "@/lib/server-api";
 import type {
   ApiSuccessResponse,
   ComplaintResponse,
-  CreateComplaintResponseRequest,
 } from "@/types/api";
 
 interface RouteContext {
@@ -44,15 +43,24 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     );
   }
 
-  let body: CreateComplaintResponseRequest;
+  let rawBody: unknown;
   try {
-    body = (await request.json()) as CreateComplaintResponseRequest;
+    rawBody = await request.json();
   } catch {
     return NextResponse.json(
       { error: "Format JSON tidak valid" },
       { status: 400 }
     );
   }
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json(
+      { error: "Body request harus berupa objek JSON" },
+      { status: 400 }
+    );
+  }
+
+  const body = rawBody as Record<string, unknown>;
 
   return proxyWithAuth<ApiSuccessResponse<ComplaintResponse>>(
     `/complaints/${complaintId}/responses`,
@@ -61,6 +69,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       body: {
         message: typeof body.message === "string" ? body.message : "",
       },
-    }
+    },
+    201
   );
 }
