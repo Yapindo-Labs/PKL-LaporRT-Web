@@ -4,11 +4,7 @@ import {
   MOCK_API_COMPLAINT_DETAIL,
   MOCK_API_COMPLAINTS,
 } from "@/data/api-mock";
-import {
-  ApiClientError,
-  apiRequest,
-  internalApiRequest,
-} from "@/services/api-client";
+import { ApiClientError, internalApiRequest } from "@/services/api-client";
 import type {
   AdminStats,
   ApiPaginatedResponse,
@@ -366,9 +362,12 @@ export async function fetchAdminStats(): Promise<
   ApiSuccessResponse<AdminStats>
 > {
   if (!USE_MOCK) {
-    return apiRequest<ApiSuccessResponse<AdminStats>>("/admin/stats", {
-      method: "GET",
-    });
+    return internalApiRequest<ApiSuccessResponse<AdminStats>>(
+      "/api/admin/stats",
+      {
+        method: "GET",
+      }
+    );
   }
 
   await wait(250);
