@@ -45,12 +45,19 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     );
   }
 
-  let body: UpdateComplaintRequest;
+  let rawBody: unknown;
   try {
-    body = (await request.json()) as UpdateComplaintRequest;
+    rawBody = await request.json();
   } catch {
     return NextResponse.json(
       { error: "Format JSON tidak valid" },
+      { status: 400 }
+    );
+  }
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json(
+      { error: "Body request harus berupa objek JSON" },
       { status: 400 }
     );
   }
@@ -59,7 +66,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     `/complaints/${complaintId}`,
     {
       method: "PATCH",
-      body,
+      body: rawBody as UpdateComplaintRequest,
     }
   );
 }

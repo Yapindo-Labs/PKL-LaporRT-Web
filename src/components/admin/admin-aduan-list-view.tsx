@@ -1,18 +1,25 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { LoadingState } from "@/components/shared/loading-state";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { useAuthError } from "@/hooks/use-auth-error";
+import { ApiClientError } from "@/services/api-client";
 import {
-  StatusBadge,
-} from "@/components/shared/status-badge";
-import type { ComplaintStatus } from "@/types/api";
+  fetchCategories,
+  fetchComplaints,
+} from "@/services/complaint-service";
+import type { Category, Complaint, ComplaintStatus } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Pagination,
   PaginationContent,
+  PaginationEllipsis,
   PaginationItem,
   PaginationLink,
   PaginationNext,
@@ -33,15 +40,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  COMPLAINT_CATEGORIES,
-  MOCK_COMPLAINTS,
-} from "@/data/mock-complaints";
 
 type StatusFilter = "all" | ComplaintStatus;
-type PageToken = number | "ellipsis";
+type PageToken = number | "ellipsis-left" | "ellipsis-right";
 
-const ITEMS_PER_PAGE = 8;
+const ITEMS_PER_PAGE = 10;
+const SEARCH_DEBOUNCE_MS = 350;
 
 const STATUS_TABS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Semua" },
@@ -50,10 +54,18 @@ const STATUS_TABS: { value: StatusFilter; label: string }[] = [
   { value: "done", label: "Selesai" },
 ];
 
-const CATEGORY_ITEMS: Record<string, string> = {
-  all: "Semua kategori",
-  ...Object.fromEntries(COMPLAINT_CATEGORIES.map((cat) => [cat, cat])),
-};
+const tableDateFormatter = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+function formatTableDate(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return tableDateFormatter.format(date);
+}
 
 function getPaginationTokens(
   currentPage: number,
@@ -62,50 +74,159 @@ function getPaginationTokens(
   if (totalPages <= 5) {
     return Array.from({ length: totalPages }, (_, idx) => idx + 1);
   }
-  if (currentPage <= 3) {
-    return [1, 2, 3, "ellipsis", totalPages];
+
+  const tokens: PageToken[] = [1];
+  const leftSibling = Math.max(2, currentPage - 1);
+  const rightSibling = Math.min(totalPages - 1, currentPage + 1);
+
+  if (leftSibling > 2) {
+    tokens.push("ellipsis-left");
   }
-  if (currentPage >= totalPages - 2) {
-    return [1, "ellipsis", totalPages - 2, totalPages - 1, totalPages];
+
+  for (let page = leftSibling; page <= rightSibling; page++) {
+    tokens.push(page);
   }
-  return [1, "ellipsis", currentPage, "ellipsis", totalPages];
+
+  if (rightSibling < totalPages - 1) {
+    tokens.push("ellipsis-right");
+  }
+
+  tokens.push(totalPages);
+  return tokens;
 }
 
 export function AdminAduanListView() {
+  const { handleUnauthorized } = useAuthError();
+
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [perPage, setPerPage] = useState(ITEMS_PER_PAGE);
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+
+  // Debounce input pencarian sebelum memanggil API
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedQuery) return;
+
+    const timer = window.setTimeout(() => {
+      setIsLoading(true);
+      setErrorMessage(null);
+      setDebouncedQuery(trimmed);
+      setCurrentPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [searchInput, debouncedQuery]);
+
+  // Ambil daftar semua kategori untuk filter dropdown admin
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCategories() {
+      try {
+        const response = await fetchCategories(false);
+        if (!cancelled) {
+          setCategories(response.data);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (handleUnauthorized(err)) return;
+      }
+    }
+
+    void loadCategories();
+    return () => {
+      cancelled = true;
+    };
+  }, [handleUnauthorized]);
+
+  // Ambil daftar seluruh aduan dari API
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAllComplaints() {
+      try {
+        const numericCategoryId =
+          categoryFilter !== "all" ? Number(categoryFilter) : undefined;
+
+        const response = await fetchComplaints({
+          page: currentPage,
+          per_page: ITEMS_PER_PAGE,
+          status: statusFilter !== "all" ? statusFilter : undefined,
+          category_id: numericCategoryId,
+          q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
+        });
+
+        if (cancelled) return;
+
+        const nextTotal = response.meta?.total ?? response.data.length;
+        const nextPerPage = response.meta?.per_page ?? ITEMS_PER_PAGE;
+        const calculatedPages = Math.max(1, Math.ceil(nextTotal / nextPerPage));
+
+        if (nextTotal > 0 && currentPage > calculatedPages) {
+          setCurrentPage(calculatedPages);
+          return;
+        }
+
+        setComplaints(response.data);
+        setTotalItems(nextTotal);
+        setPerPage(nextPerPage);
+        setErrorMessage(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (handleUnauthorized(err)) return;
+
+        const message =
+          err instanceof ApiClientError
+            ? err.message
+            : "Terjadi kesalahan pada server. Coba lagi beberapa saat.";
+        setErrorMessage(message);
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadAllComplaints();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    statusFilter,
+    debouncedQuery,
+    categoryFilter,
+    currentPage,
+    retryCounter,
+    handleUnauthorized,
+  ]);
+
+  const categoryItems = useMemo(() => {
+    return {
+      all: "Semua kategori",
+      ...Object.fromEntries(
+        categories.map((cat) => [String(cat.id), cat.name])
+      ),
+    };
+  }, [categories]);
+
   const hasActiveFilter =
     statusFilter !== "all" ||
-    normalizedQuery.length > 0 ||
+    debouncedQuery.length > 0 ||
     categoryFilter !== "all";
 
-  const filteredComplaints = useMemo(() => {
-    return MOCK_COMPLAINTS.filter((item) => {
-      const matchesStatus =
-        statusFilter === "all" || item.status === statusFilter;
-      const matchesQuery =
-        normalizedQuery.length === 0 ||
-        item.title.toLowerCase().includes(normalizedQuery) ||
-        item.reporterName.toLowerCase().includes(normalizedQuery);
-      const matchesCategory =
-        categoryFilter === "all" || item.category === categoryFilter;
-
-      return matchesStatus && matchesQuery && matchesCategory;
-    });
-  }, [statusFilter, normalizedQuery, categoryFilter]);
-
-  const totalItems = filteredComplaints.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-
-  const paginatedComplaints = useMemo(() => {
-    const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
-    return filteredComplaints.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredComplaints, safeCurrentPage]);
 
   const pageTokens = useMemo(
     () => getPaginationTokens(safeCurrentPage, totalPages),
@@ -113,14 +234,49 @@ export function AdminAduanListView() {
   );
 
   const startItem =
-    totalItems === 0 ? 0 : (safeCurrentPage - 1) * ITEMS_PER_PAGE + 1;
-  const endItem = Math.min(safeCurrentPage * ITEMS_PER_PAGE, totalItems);
+    totalItems === 0 ? 0 : (safeCurrentPage - 1) * perPage + 1;
+  const endItem = Math.min(safeCurrentPage * perPage, totalItems);
+
+  const handleStatusTabChange = (nextStatus: StatusFilter) => {
+    if (nextStatus === statusFilter) return;
+    setIsLoading(true);
+    setErrorMessage(null);
+    setStatusFilter(nextStatus);
+    setCurrentPage(1);
+  };
+
+  const handleCategoryChange = (value: string | null) => {
+    const nextCategory = value ?? "all";
+    if (nextCategory === categoryFilter) return;
+    setIsLoading(true);
+    setErrorMessage(null);
+    setCategoryFilter(nextCategory);
+    setCurrentPage(1);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage === currentPage || nextPage < 1 || nextPage > totalPages) {
+      return;
+    }
+    setIsLoading(true);
+    setErrorMessage(null);
+    setCurrentPage(nextPage);
+  };
 
   const handleResetFilters = () => {
+    setIsLoading(true);
+    setErrorMessage(null);
     setStatusFilter("all");
-    setSearchQuery("");
+    setSearchInput("");
+    setDebouncedQuery("");
     setCategoryFilter("all");
     setCurrentPage(1);
+  };
+
+  const handleRetry = () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    setRetryCounter((prev) => prev + 1);
   };
 
   return (
@@ -150,10 +306,7 @@ export function AdminAduanListView() {
                   ? "h-8 rounded-lg px-3.5 text-xs font-semibold"
                   : "h-8 rounded-lg border-border bg-card px-3.5 text-xs font-medium text-foreground hover:bg-muted/60"
               }
-              onClick={() => {
-                setStatusFilter(tab.value);
-                setCurrentPage(1);
-              }}
+              onClick={() => handleStatusTabChange(tab.value)}
             >
               {tab.label}
             </Button>
@@ -167,11 +320,8 @@ export function AdminAduanListView() {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setCurrentPage(1);
-            }}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Cari judul aduan"
             aria-label="Cari judul aduan"
             className="h-9 rounded-lg border-border bg-card pl-9 text-sm placeholder:text-muted-foreground"
@@ -180,11 +330,8 @@ export function AdminAduanListView() {
 
         <Select
           value={categoryFilter}
-          items={CATEGORY_ITEMS}
-          onValueChange={(value) => {
-            setCategoryFilter(value ?? "all");
-            setCurrentPage(1);
-          }}
+          items={categoryItems}
+          onValueChange={handleCategoryChange}
         >
           <SelectTrigger
             aria-label="Filter kategori aduan"
@@ -194,20 +341,32 @@ export function AdminAduanListView() {
           </SelectTrigger>
           <SelectContent align="end">
             <SelectItem value="all">Semua kategori</SelectItem>
-            {COMPLAINT_CATEGORIES.map((category) => (
-              <SelectItem key={category} value={category}>
-                {category}
+            {categories.map((category) => (
+              <SelectItem key={category.id} value={String(category.id)}>
+                {category.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
 
-      {/* Konten Tabel / Empty State */}
-      {totalItems === 0 ? (
+      {/* Konten Utama: Loading, Error, Empty, atau Tabel Semua Aduan */}
+      {isLoading ? (
+        <LoadingState count={6} />
+      ) : errorMessage ? (
+        <ErrorState
+          title="Daftar aduan gagal dimuat"
+          message={errorMessage}
+          onRetry={handleRetry}
+        />
+      ) : complaints.length === 0 ? (
         <EmptyState
           title="Aduan tidak ditemukan"
-          description="Tidak ada aduan warga yang cocok dengan pencarian atau filter yang dipilih."
+          description={
+            hasActiveFilter
+              ? "Tidak ada aduan warga yang cocok dengan pencarian atau filter yang dipilih."
+              : "Belum ada aduan warga yang masuk saat ini."
+          }
           action={
             hasActiveFilter ? (
               <Button
@@ -249,7 +408,7 @@ export function AdminAduanListView() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {paginatedComplaints.map((item) => (
+                {complaints.map((item) => (
                   <TableRow
                     key={item.id}
                     className="border-b border-border/80 transition-colors last:border-b-0 hover:bg-muted/35"
@@ -265,21 +424,23 @@ export function AdminAduanListView() {
                     <TableCell className="px-3 py-3 align-middle whitespace-normal">
                       <div className="leading-tight">
                         <p className="text-[13px] font-medium text-foreground">
-                          {item.reporterName}
+                          {item.user.name}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Rumah {item.reporterHouseNumber}
-                        </p>
+                        {item.user.house_number ? (
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            Rumah {item.user.house_number}
+                          </p>
+                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="px-3 py-3 text-xs leading-snug whitespace-normal text-muted-foreground">
-                      {item.category}
+                      {item.category.name}
                     </TableCell>
                     <TableCell className="px-3 py-3">
                       <StatusBadge status={item.status} />
                     </TableCell>
                     <TableCell className="px-3 py-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                      {item.submittedAtTable}
+                      {formatTableDate(item.created_at)}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right whitespace-nowrap">
                       <Link
@@ -317,22 +478,17 @@ export function AdminAduanListView() {
                     onClick={(e) => {
                       e.preventDefault();
                       if (safeCurrentPage > 1) {
-                        setCurrentPage(safeCurrentPage - 1);
+                        handlePageChange(safeCurrentPage - 1);
                       }
                     }}
                   />
                 </PaginationItem>
 
-                {pageTokens.map((token, idx) => {
-                  if (token === "ellipsis") {
+                {pageTokens.map((token) => {
+                  if (token === "ellipsis-left" || token === "ellipsis-right") {
                     return (
-                      <PaginationItem key={`ellipsis-${idx}`}>
-                        <span
-                          aria-hidden="true"
-                          className="flex size-8 items-center justify-center text-xs text-muted-foreground select-none"
-                        >
-                          ...
-                        </span>
+                      <PaginationItem key={token}>
+                        <PaginationEllipsis className="size-8" />
                       </PaginationItem>
                     );
                   }
@@ -350,7 +506,7 @@ export function AdminAduanListView() {
                         }
                         onClick={(e) => {
                           e.preventDefault();
-                          setCurrentPage(token);
+                          handlePageChange(token);
                         }}
                       >
                         {token}
@@ -372,7 +528,7 @@ export function AdminAduanListView() {
                     onClick={(e) => {
                       e.preventDefault();
                       if (safeCurrentPage < totalPages) {
-                        setCurrentPage(safeCurrentPage + 1);
+                        handlePageChange(safeCurrentPage + 1);
                       }
                     }}
                   />
@@ -389,7 +545,7 @@ export function AdminAduanListView() {
               size="sm"
               disabled={safeCurrentPage <= 1}
               className="h-8 bg-card px-2.5 text-xs"
-              onClick={() => setCurrentPage(Math.max(1, safeCurrentPage - 1))}
+              onClick={() => handlePageChange(Math.max(1, safeCurrentPage - 1))}
             >
               <ChevronLeft className="size-3.5" />
               Sebelumnya
@@ -406,7 +562,7 @@ export function AdminAduanListView() {
               disabled={safeCurrentPage >= totalPages}
               className="h-8 bg-card px-2.5 text-xs"
               onClick={() =>
-                setCurrentPage(Math.min(totalPages, safeCurrentPage + 1))
+                handlePageChange(Math.min(totalPages, safeCurrentPage + 1))
               }
             >
               Berikutnya
