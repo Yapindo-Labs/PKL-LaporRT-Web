@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { AlertCircle, ChevronLeft, Lock } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronLeft, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -142,6 +142,7 @@ export function AdminComplaintDetailView({
   const [retryCounter, setRetryCounter] = useState(0);
 
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isConfirmDoneOpen, setIsConfirmDoneOpen] = useState(false);
 
   const [replyMessage, setReplyMessage] = useState("");
   const [replyFieldError, setReplyFieldError] = useState<string | null>(null);
@@ -195,6 +196,19 @@ export function AdminComplaintDetailView({
       cancelled = true;
     };
   }, [numericId, retryCounter, handleUnauthorized]);
+
+  useEffect(() => {
+    if (!isConfirmDoneOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isUpdatingStatus) {
+        setIsConfirmDoneOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isConfirmDoneOpen, isUpdatingStatus]);
 
   const handleRetry = () => {
     if (numericId === null) return;
@@ -262,6 +276,7 @@ export function AdminComplaintDetailView({
   const isDone = complaint.status === "done";
   const nextAction =
     complaint.status !== "done" ? NEXT_STATUS_CONFIG[complaint.status] : null;
+  const hasUnsentDraft = replyMessage.trim().length > 0;
 
   const statusHistories: ComplaintStatusHistory[] =
     complaint.status_histories && complaint.status_histories.length > 0
@@ -281,7 +296,7 @@ export function AdminComplaintDetailView({
           },
         ];
 
-  const handleAdvanceStatus = async () => {
+  const executeStatusUpdate = async () => {
     if (!nextAction || isUpdatingStatus) return;
 
     setIsUpdatingStatus(true);
@@ -305,9 +320,12 @@ export function AdminComplaintDetailView({
         );
       }
 
+      setIsConfirmDoneOpen(false);
       toast.success(nextAction.toastTitle);
     } catch (err) {
       if (handleUnauthorized(err)) return;
+
+      setIsConfirmDoneOpen(false);
 
       if (err instanceof ApiClientError) {
         toast.error(err.message);
@@ -327,6 +345,17 @@ export function AdminComplaintDetailView({
     } finally {
       setIsUpdatingStatus(false);
     }
+  };
+
+  const handleStatusButtonClick = () => {
+    if (!nextAction || isUpdatingStatus) return;
+
+    if (nextAction.nextStatus === "done") {
+      setIsConfirmDoneOpen(true);
+      return;
+    }
+
+    void executeStatusUpdate();
   };
 
   const handleReplySubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -484,7 +513,7 @@ export function AdminComplaintDetailView({
                 type="button"
                 disabled={isUpdatingStatus}
                 className="mt-3.5 h-9 w-full rounded-lg text-xs font-semibold"
-                onClick={handleAdvanceStatus}
+                onClick={handleStatusButtonClick}
               >
                 {isUpdatingStatus ? "Memproses..." : nextAction.buttonLabel}
               </Button>
@@ -645,6 +674,73 @@ export function AdminComplaintDetailView({
           </div>
         </section>
       </div>
+
+      {/* Dialog Konfirmasi Sebelum Tandai Selesai */}
+      {isConfirmDoneOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-done-title"
+          aria-describedby="confirm-done-description"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => {
+            if (!isUpdatingStatus) {
+              setIsConfirmDoneOpen(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-lg sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2
+              id="confirm-done-title"
+              className="text-base font-bold text-foreground"
+            >
+              Tandai aduan sebagai Selesai?
+            </h2>
+            <p
+              id="confirm-done-description"
+              className="mt-2 text-xs leading-relaxed text-muted-foreground sm:text-sm"
+            >
+              Aduan yang sudah ditandai <strong className="text-foreground">Selesai</strong> tidak dapat dikembalikan ke status sebelumnya dan kolom tanggapan akan otomatis dikunci.
+            </p>
+
+            {hasUnsentDraft ? (
+              <div className="mt-3.5 flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Anda masih memiliki draf tanggapan yang belum dikirim. Jika
+                  aduan ditutup sekarang, draf tersebut tidak akan terkirim ke
+                  warga.
+                </span>
+              </div>
+            ) : null}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isUpdatingStatus}
+                className="h-9 w-full rounded-lg text-xs font-medium sm:w-auto"
+                onClick={() => setIsConfirmDoneOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={isUpdatingStatus}
+                className="h-9 w-full rounded-lg text-xs font-semibold sm:w-auto"
+                onClick={() => void executeStatusUpdate()}
+              >
+                {isUpdatingStatus ? "Memproses..." : "Ya, Tandai Selesai"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
