@@ -132,8 +132,8 @@ export function ProfilView({ profile: initialProfile }: ProfilViewProps) {
 
     if (!newPassword.trim()) {
       nextErrors.newPassword = "Password baru wajib diisi";
-    } else if (newPassword.length < 8) {
-      nextErrors.newPassword = "Password baru minimal 8 karakter";
+    } else if (newPassword.length < 6) {
+      nextErrors.newPassword = "Password baru minimal 6 karakter";
     }
 
     if (!confirmPassword.trim()) {
@@ -294,7 +294,7 @@ export function ProfilView({ profile: initialProfile }: ProfilViewProps) {
                     if (submitError) setSubmitError(null);
                     if (isSuccess) setIsSuccess(false);
                   }}
-                  placeholder="Minimal 8 karakter"
+                  placeholder="Minimal 6 karakter"
                   aria-invalid={Boolean(errors.newPassword)}
                   className="h-10 rounded-lg bg-background px-3 text-sm"
                 />
