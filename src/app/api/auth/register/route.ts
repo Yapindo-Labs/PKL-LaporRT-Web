@@ -4,6 +4,7 @@ import {
   AUTH_ROLE_COOKIE,
   AUTH_TOKEN_COOKIE,
 } from "@/lib/auth-session";
+import { parseJsonObject } from "@/lib/server-api";
 import { ApiClientError, apiRequest } from "@/services/api-client";
 import type {
   ApiSuccessResponse,
@@ -13,34 +14,32 @@ import type {
 } from "@/types/api";
 
 export async function POST(request: Request) {
-  let body: Partial<RegisterRequest>;
-  try {
-    body = (await request.json()) as Partial<RegisterRequest>;
-  } catch {
-    return NextResponse.json(
-      { error: "Format permintaan tidak valid" },
-      { status: 400 }
-    );
-  }
+  const parsed = await parseJsonObject(request);
+  if (!parsed.ok) return parsed.response;
 
-  const payload: RegisterRequest = {
-    name: body.name?.trim() ?? "",
-    house_number: body.house_number?.trim() ?? "",
-    username: body.username?.trim() ?? "",
-    password: body.password ?? "",
-  };
-
+  const body = parsed.data;
   if (
-    !payload.name ||
-    !payload.house_number ||
-    !payload.username ||
-    !payload.password
+    typeof body.name !== "string" ||
+    !body.name.trim() ||
+    typeof body.house_number !== "string" ||
+    !body.house_number.trim() ||
+    typeof body.username !== "string" ||
+    !body.username.trim() ||
+    typeof body.password !== "string" ||
+    !body.password
   ) {
     return NextResponse.json(
       { error: "Nama, nomor rumah, username, dan password wajib diisi" },
       { status: 400 }
     );
   }
+
+  const payload: RegisterRequest = {
+    name: body.name.trim(),
+    house_number: body.house_number.trim(),
+    username: body.username.trim(),
+    password: body.password,
+  };
 
   try {
     const created = await apiRequest<ApiSuccessResponse<User>>(

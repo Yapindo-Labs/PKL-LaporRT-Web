@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { proxyWithAuth } from "@/lib/server-api";
+import { parseJsonObject, proxyWithAuth } from "@/lib/server-api";
 import type {
   ApiSuccessResponse,
   Complaint,
@@ -45,28 +45,14 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     );
   }
 
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Format JSON tidak valid" },
-      { status: 400 }
-    );
-  }
-
-  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    return NextResponse.json(
-      { error: "Body request harus berupa objek JSON" },
-      { status: 400 }
-    );
-  }
+  const parsed = await parseJsonObject(request);
+  if (!parsed.ok) return parsed.response;
 
   return proxyWithAuth<ApiSuccessResponse<Complaint>>(
     `/complaints/${complaintId}`,
     {
       method: "PATCH",
-      body: rawBody as UpdateComplaintRequest,
+      body: parsed.data as UpdateComplaintRequest,
     }
   );
 }
