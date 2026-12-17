@@ -3,6 +3,7 @@ import {
   MOCK_API_CATEGORIES,
   MOCK_API_COMPLAINT_DETAIL,
   MOCK_API_COMPLAINTS,
+  MOCK_API_USERS,
 } from "@/data/api-mock";
 import {
   ApiClientError,
@@ -14,14 +15,18 @@ import type {
   ApiPaginatedResponse,
   ApiSuccessResponse,
   Category,
+  ChangePasswordRequest,
   Complaint,
   ComplaintDetail,
   ComplaintListParams,
   ComplaintResponse,
+  CreateCategoryRequest,
   CreateComplaintRequest,
   CreateComplaintResponseRequest,
+  UpdateCategoryRequest,
   UpdateComplaintRequest,
   UpdateComplaintStatusRequest,
+  User,
 } from "@/types/api";
 
 export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
@@ -360,6 +365,100 @@ export async function fetchCategories(
     : MOCK_API_CATEGORIES;
 
   return { data: items };
+}
+
+export async function createCategory(
+  payload: CreateCategoryRequest
+): Promise<ApiSuccessResponse<Category>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<Category>>("/api/categories", {
+      method: "POST",
+      body: payload,
+    });
+  }
+
+  await wait(250);
+  const trimmed = payload.name.trim();
+  if (!trimmed) {
+    throw new ApiClientError(400, "Nama kategori wajib diisi");
+  }
+
+  const now = new Date().toISOString();
+  return {
+    data: {
+      id: Date.now(),
+      name: trimmed,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+    },
+  };
+}
+
+export async function updateCategory(
+  id: number,
+  payload: UpdateCategoryRequest
+): Promise<ApiSuccessResponse<Category>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<Category>>(
+      `/api/categories/${id}`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  await wait(250);
+  const existing = MOCK_API_CATEGORIES.find((cat) => cat.id === id);
+  if (!existing) {
+    throw new ApiClientError(404, "Kategori tidak ditemukan");
+  }
+
+  return {
+    data: {
+      ...existing,
+      name: payload.name !== undefined ? payload.name.trim() : existing.name,
+      is_active:
+        payload.is_active !== undefined ? payload.is_active : existing.is_active,
+      updated_at: new Date().toISOString(),
+    },
+  };
+}
+
+export async function fetchCurrentUser(): Promise<ApiSuccessResponse<User>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<User>>("/api/auth/me", {
+      method: "GET",
+    });
+  }
+
+  await wait(200);
+  return { data: MOCK_API_USERS.resident };
+}
+
+export async function updatePassword(
+  payload: ChangePasswordRequest
+): Promise<ApiSuccessResponse<{ message: string }>> {
+  if (!USE_MOCK) {
+    return internalApiRequest<ApiSuccessResponse<{ message: string }>>(
+      "/api/auth/me/password",
+      {
+        method: "PUT",
+        body: payload,
+      }
+    );
+  }
+
+  await wait(250);
+  if (payload.old_password.trim().toLowerCase() === "salah") {
+    throw new ApiClientError(400, "Password lama salah");
+  }
+  return {
+    data: {
+      message: "Password berhasil diperbarui",
+    },
+  };
 }
 
 export async function fetchAdminStats(): Promise<

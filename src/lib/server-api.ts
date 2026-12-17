@@ -11,6 +11,46 @@ import {
   type ApiRequestOptions,
 } from "@/services/api-client";
 
+export type JsonObjectResult =
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; response: NextResponse };
+
+/**
+ * Helper Route Handler untuk mem-parsing body JSON dan memastikan nilainya
+ * berupa objek biasa (bukan null, array, atau tipe primitif).
+ */
+export async function parseJsonObject(
+  request: Request
+): Promise<JsonObjectResult> {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Format JSON tidak valid" },
+        { status: 400 }
+      ),
+    };
+  }
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Body request harus berupa objek JSON" },
+        { status: 400 }
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    data: rawBody as Record<string, unknown>,
+  };
+}
+
 /**
  * Helper Route Handler untuk meneruskan request berautentikasi ke backend Go
  * menggunakan token dari cookie httpOnly serta menghapus cookie saat 401.

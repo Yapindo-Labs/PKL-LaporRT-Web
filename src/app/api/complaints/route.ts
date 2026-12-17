@@ -1,5 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { proxyWithAuth } from "@/lib/server-api";
+import type { NextRequest } from "next/server";
+import { parseJsonObject, proxyWithAuth } from "@/lib/server-api";
 import type {
   ApiPaginatedResponse,
   ApiSuccessResponse,
@@ -23,21 +23,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  let body: CreateComplaintRequest;
-  try {
-    body = (await request.json()) as CreateComplaintRequest;
-  } catch {
-    return NextResponse.json(
-      { error: "Format JSON tidak valid" },
-      { status: 400 }
-    );
-  }
+  const parsed = await parseJsonObject(request);
+  if (!parsed.ok) return parsed.response;
 
   return proxyWithAuth<ApiSuccessResponse<Complaint>>(
     "/complaints",
     {
       method: "POST",
-      body,
+      body: parsed.data as unknown as CreateComplaintRequest,
     },
     201
   );
