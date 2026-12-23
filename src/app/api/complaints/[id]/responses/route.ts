@@ -1,9 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { proxyWithAuth } from "@/lib/server-api";
-import type {
-  ApiSuccessResponse,
-  ComplaintResponse,
-} from "@/types/api";
+import { parseJsonObject, proxyWithAuth } from "@/lib/server-api";
+import type { ApiSuccessResponse, ComplaintResponse } from "@/types/api";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -43,24 +40,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     );
   }
 
-  let rawBody: unknown;
-  try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Format JSON tidak valid" },
-      { status: 400 }
-    );
-  }
+  const parsed = await parseJsonObject(request);
+  if (!parsed.ok) return parsed.response;
 
-  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
-    return NextResponse.json(
-      { error: "Body request harus berupa objek JSON" },
-      { status: 400 }
-    );
-  }
-
-  const body = rawBody as Record<string, unknown>;
+  const body = parsed.data;
 
   return proxyWithAuth<ApiSuccessResponse<ComplaintResponse>>(
     `/complaints/${complaintId}/responses`,
